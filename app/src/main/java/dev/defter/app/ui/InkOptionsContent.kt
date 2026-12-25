@@ -7,14 +7,12 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -33,6 +31,8 @@ import dev.defter.app.localization.tr
 import dev.defter.app.model.*
 import java.util.Locale
 
+internal val ShapeTools = listOf(DrawingTool.LINE, DrawingTool.ARROW, DrawingTool.RECTANGLE, DrawingTool.ELLIPSE)
+
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun InkOptionsContent(
@@ -48,11 +48,31 @@ internal fun InkOptionsContent(
     val actions = LocalEditorColorActions.current
     val erasing = tool == DrawingTool.ERASER
     val isHighlighter = tool == DrawingTool.HIGHLIGHTER
+    val isShape = tool in ShapeTools
+    val showMathTools = tool == DrawingTool.PEN || isShape
     val label = if (erasing && model.config.eraserMode == EraserMode.PARTIAL) tr("Kısmi silgi") else tool.label
-    var paletteId by rememberSaveable { mutableStateOf(CuratedInkPalettes.first().id) }
     var favorites by remember { mutableStateOf(loadFavoriteInkColors(context)) }
 
     Text(label, Modifier.padding(horizontal = 16.dp, vertical = 8.dp), style = MaterialTheme.typography.titleSmall)
+    if (isShape) {
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 2.dp),
+            horizontalArrangement = Arrangement.SpaceEvenly
+        ) {
+            ShapeTools.forEach { shape ->
+                val isSelected = model.config.tool == shape
+                val fill = if (isSelected) MaterialTheme.colorScheme.primaryContainer else Color.Transparent
+                val tint = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                IconButton(
+                    onClick = { model.config = model.config.copy(tool = shape) },
+                    modifier = Modifier.size(44.dp).background(fill, DefterDesign.ControlShape)
+                        .semantics { this.selected = isSelected; contentDescription = shape.label }
+                ) {
+                    Icon(toolIcon(shape), shape.label, Modifier.size(20.dp), tint = tint)
+                }
+            }
+        }
+    }
     if (erasing) {
         Text(tr("Silme biçimi"), Modifier.padding(horizontal = 16.dp, vertical = 4.dp), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         for ((mode, text) in listOf(EraserMode.STROKE to tr("Çizginin tamamı"), EraserMode.PARTIAL to tr("Yalnız dokunulan bölüm"))) {
@@ -175,26 +195,7 @@ internal fun InkOptionsContent(
                 )
             }
         }
-        ScrollHintRow(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 2.dp), edgeColor = MaterialTheme.colorScheme.surfaceContainer) {
-            CuratedInkPalettes.forEach { palette ->
-                val isSelected = paletteId == palette.id
-                Surface(
-                    shape = RoundedCornerShape(10.dp),
-                    color = if (isSelected) MaterialTheme.colorScheme.primaryContainer else Color.Transparent,
-                    modifier = Modifier.padding(horizontal = 2.dp)
-                        .clip(RoundedCornerShape(10.dp))
-                        .selectable(selected = isSelected, role = Role.Tab) { paletteId = palette.id }
-                ) {
-                    Text(
-                        tr(palette.labelKey),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
-                    )
-                }
-            }
-        }
-        val activePalette = CuratedInkPalettes.firstOrNull { it.id == paletteId } ?: CuratedInkPalettes.first()
+        val activePalette = if (isHighlighter) CuratedInkPalettes[1] else CuratedInkPalettes[0]
         activePalette.colors.chunked(4).forEach { colors ->
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
                 colors.forEach { value -> ColorDot(value, model.config.color == value, 24) { model.config = model.config.copy(color = value) } }
@@ -270,10 +271,10 @@ internal fun InkOptionsContent(
             modifier = Modifier.semantics { contentDescription = tr(if (erasing) "Silgi boyutu" else "Çizgi kalınlığı") }
         )
     }
-    DropdownMenuItem(text = { Text(tr("Kalınlık ayarı")) }, leadingIcon = { Icon(Icons.Outlined.LineWeight, null) }, onClick = { close(); onWidth() })
-    HorizontalDivider()
-    DropdownMenuItem(text = { Text(tr("Silgi seçenekleri")) }, leadingIcon = { Icon(Icons.Outlined.AutoFixNormal, null) }, onClick = { close(); onEraser() })
-    DropdownMenuItem(text = { Text(tr("Matematik araçları")) }, leadingIcon = { Icon(Icons.Outlined.SquareFoot, null) }, onClick = { close(); onGeometry() })
+    if (showMathTools) {
+        HorizontalDivider()
+        DropdownMenuItem(text = { Text(tr("Matematik araçları")) }, leadingIcon = { Icon(Icons.Outlined.SquareFoot, null) }, onClick = { close(); onGeometry() })
+    }
 }
 
 @Composable

@@ -1,9 +1,7 @@
 package dev.defter.app.ui
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Redo
@@ -11,6 +9,7 @@ import androidx.compose.material.icons.automirrored.outlined.Undo
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -22,7 +21,6 @@ import androidx.compose.ui.unit.dp
 import dev.defter.app.DefterViewModel
 import dev.defter.app.localization.tr
 import dev.defter.app.model.*
-import java.util.Locale
 
 /** Fixed geometry: save progress, tool selection and S Pen state never move the paper. */
 @Composable
@@ -41,7 +39,10 @@ internal fun FixedEditorToolbar(
 ) {
     var palette by remember { mutableStateOf(false) }
     var extras by remember { mutableStateOf(false) }
-    NoticeBlocker(palette || extras)
+    var shapesMenu by remember { mutableStateOf(false) }
+    var lastShapeTool by rememberSaveable { mutableStateOf(DrawingTool.LINE) }
+    if (effectiveTool in ShapeTools) lastShapeTool = effectiveTool
+    NoticeBlocker(palette || extras || shapesMenu)
     Surface(color = MaterialTheme.colorScheme.surface) {
         BoxWithConstraints(Modifier.fillMaxWidth()) {
             val compact = maxWidth < 360.dp
@@ -70,11 +71,39 @@ internal fun FixedEditorToolbar(
                         }
                         VerticalDivider(Modifier.padding(horizontal = 6.dp).height(24.dp))
                     }
-                    DrawingTool.entries.forEach { tool ->
-                        ToolButton(toolIcon(tool), if (tool == DrawingTool.ERASER && model.config.eraserMode == EraserMode.PARTIAL)
-                            tr("Kısmi silgi") else tool.label, effectiveTool == tool) { onTool(tool) }
-                        if (tool == DrawingTool.ERASER || tool == DrawingTool.ELLIPSE) VerticalDivider(Modifier.padding(horizontal = 8.dp).height(24.dp))
+                    ToolButton(toolIcon(DrawingTool.PEN), DrawingTool.PEN.label, effectiveTool == DrawingTool.PEN) { onTool(DrawingTool.PEN) }
+                    ToolButton(toolIcon(DrawingTool.HIGHLIGHTER), DrawingTool.HIGHLIGHTER.label, effectiveTool == DrawingTool.HIGHLIGHTER) { onTool(DrawingTool.HIGHLIGHTER) }
+                    ToolButton(
+                        toolIcon(DrawingTool.ERASER),
+                        if (model.config.eraserMode == EraserMode.PARTIAL) tr("Kısmi silgi") else DrawingTool.ERASER.label,
+                        effectiveTool == DrawingTool.ERASER
+                    ) { onTool(DrawingTool.ERASER) }
+                    VerticalDivider(Modifier.padding(horizontal = 8.dp).height(24.dp))
+                    val shapeActive = effectiveTool in ShapeTools
+                    Box {
+                        ToolButton(toolIcon(lastShapeTool), lastShapeTool.label, shapeActive) {
+                            if (shapeActive) shapesMenu = !shapesMenu else onTool(lastShapeTool)
+                        }
+                        DropdownMenu(expanded = shapesMenu, onDismissRequest = { shapesMenu = false }) {
+                            ShapeTools.forEach { shape ->
+                                DropdownMenuItem(
+                                    text = { Text(shape.label) },
+                                    leadingIcon = { Icon(toolIcon(shape), null) },
+                                    trailingIcon = {
+                                        if (effectiveTool == shape) Icon(Icons.Outlined.Check, null, tint = MaterialTheme.colorScheme.primary)
+                                    },
+                                    onClick = {
+                                        lastShapeTool = shape
+                                        shapesMenu = false
+                                        onTool(shape)
+                                    }
+                                )
+                            }
+                        }
                     }
+                    VerticalDivider(Modifier.padding(horizontal = 8.dp).height(24.dp))
+                    ToolButton(toolIcon(DrawingTool.SELECT), DrawingTool.SELECT.label, effectiveTool == DrawingTool.SELECT) { onTool(DrawingTool.SELECT) }
+                    ToolButton(toolIcon(DrawingTool.LASSO), DrawingTool.LASSO.label, effectiveTool == DrawingTool.LASSO) { onTool(DrawingTool.LASSO) }
                 }
                 VerticalDivider(Modifier.height(24.dp))
                 Box {

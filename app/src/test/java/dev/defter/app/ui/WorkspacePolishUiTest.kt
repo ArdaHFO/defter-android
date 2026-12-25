@@ -111,16 +111,17 @@ class WorkspacePolishUiTest {
         compose.onNodeWithText(tr("Yalnız dokunulan bölüm")).performClick().assertIsSelected()
         compose.onNodeWithText(tr("Yalnız kalem")).performClick().assertIsSelected()
         compose.onNodeWithContentDescription(tr("Silgi boyutu")).performScrollTo().performSemanticsAction(SemanticsActions.SetProgress) { it(20f) }
-        compose.onNodeWithText(tr("Kalınlık ayarı")).performScrollTo().performClick()
-        compose.onNodeWithText(tr("Uygula")).performClick()
         compose.runOnIdle {
             assertEquals(EraserMode.PARTIAL, model().config.eraserMode); assertEquals(EraserFilter.PEN, model().config.eraserFilter)
             assertEquals(20f, model().config.width, .1f); assertEquals(revision, model().page!!.revision)
         }
+        compose.onNodeWithContentDescription(tr("Renk ve kalınlık")).performClick()
+        compose.waitForIdle()
         compose.onNodeWithContentDescription(tr("Kalem")).performClick()
         compose.onNodeWithContentDescription(tr("Renk ve kalınlık")).performClick()
-        compose.onNodeWithContentDescription(tr("Çizgi önizlemesi")).assertIsDisplayed()
-        compose.onNodeWithContentDescription(tr("%1\$s renk", tr("Mavi"))).assertIsDisplayed()
+        compose.waitForIdle()
+        compose.onNodeWithContentDescription(tr("Çizgi önizlemesi")).performScrollTo().assertIsDisplayed()
+        compose.onNodeWithContentDescription(tr("%1\$s renk", tr("Mavi"))).performScrollTo().assertIsDisplayed()
     }
 
     @Test fun supplementalMessagesDoNotBlockEditingAndWaitWhileADialogIsOpen() {

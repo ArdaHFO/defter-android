@@ -5,10 +5,12 @@ import android.graphics.Color as AndroidColor
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -25,7 +27,9 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import dev.defter.app.localization.tr
@@ -124,6 +128,7 @@ internal fun HsvColorPickerDialog(
     var sat by rememberSaveable(initial) { mutableFloatStateOf(initialHsv[1]) }
     var value by rememberSaveable(initial) { mutableFloatStateOf(initialHsv[2]) }
     var hex by rememberSaveable(initial) { mutableStateOf(String.format(Locale.ROOT, "%06X", initial and 0xFFFFFF)) }
+    var paletteId by rememberSaveable { mutableStateOf(CuratedInkPalettes.first().id) }
     val selectedColor = remember(hue, sat, value) {
         AndroidColor.HSVToColor(floatArrayOf(hue.coerceIn(0f, 360f), sat.coerceIn(0f, 1f), value.coerceIn(0f, 1f)))
     }
@@ -227,6 +232,53 @@ internal fun HsvColorPickerDialog(
                         val cx = (hue / 360f).coerceIn(0f, 1f) * size.width
                         drawCircle(Color.Black.copy(alpha = 0.4f), radius = 11.dp.toPx(), center = Offset(cx, size.height / 2f), style = Stroke(3.dp.toPx()))
                         drawCircle(Color.White, radius = 10.dp.toPx(), center = Offset(cx, size.height / 2f), style = Stroke(2.dp.toPx()))
+                    }
+                }
+
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    CuratedInkPalettes.forEach { palette ->
+                        val isSelected = paletteId == palette.id
+                        Surface(
+                            shape = RoundedCornerShape(10.dp),
+                            color = if (isSelected) MaterialTheme.colorScheme.primaryContainer else Color.Transparent,
+                            modifier = Modifier.weight(1f)
+                                .clip(RoundedCornerShape(10.dp))
+                                .selectable(selected = isSelected, role = Role.Tab) { paletteId = palette.id }
+                        ) {
+                            Box(Modifier.padding(vertical = 6.dp), contentAlignment = Alignment.Center) {
+                                Text(
+                                    tr(palette.labelKey),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1
+                                )
+                            }
+                        }
+                    }
+                }
+                val activePalette = CuratedInkPalettes.firstOrNull { it.id == paletteId } ?: CuratedInkPalettes.first()
+                activePalette.colors.chunked(4).forEach { row ->
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                        row.forEach { swatch ->
+                            val isSelected = (selectedColor and 0xFFFFFF) == (swatch and 0xFFFFFF)
+                            Box(
+                                Modifier.size(36.dp).clip(CircleShape)
+                                    .border(2.dp, if (isSelected) MaterialTheme.colorScheme.primary else Color.Transparent, CircleShape)
+                                    .clickable {
+                                        val hsv = FloatArray(3)
+                                        AndroidColor.colorToHSV(swatch or (0xFF shl 24), hsv)
+                                        hue = hsv[0]; sat = hsv[1]; value = hsv[2]
+                                        syncHexFromHsv(hue, sat, value)
+                                    },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Box(
+                                    Modifier.size(26.dp)
+                                        .background(Color(swatch or (0xFF shl 24)), CircleShape)
+                                        .border(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.22f), CircleShape)
+                                )
+                            }
+                        }
                     }
                 }
 

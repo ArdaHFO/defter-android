@@ -106,8 +106,8 @@ class HistoryControlsTest {
             assertTrue("History controls need a full touch target", bounds.width >= 48f && bounds.height >= 48f)
             assertTrue("History controls must fit the viewport", bounds.left >= 0f && bounds.right <= compose.activity.window.decorView.width)
         }
-        // Reach the text action through the header menu even on narrow screens.
-        compose.onNodeWithContentDescription("Defter menüsü").performClick()
+        // Reach the text action through the toolbar insert menu even on narrow screens.
+        compose.onNodeWithContentDescription("Ekle ve araçlar").performClick()
         compose.onNodeWithText("Metin ekle").performClick()
         compose.onNode(hasSetTextAction() and hasText("Notun")).performTextInput("Geri alınacak not")
         compose.onNodeWithText("Kaydet").performClick()

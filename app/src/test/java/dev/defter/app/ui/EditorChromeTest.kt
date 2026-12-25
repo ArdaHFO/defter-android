@@ -5,6 +5,8 @@ import android.graphics.Canvas
 import android.os.Looper
 import android.view.View
 import android.view.ViewGroup
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.lifecycle.ViewModelProvider
@@ -26,6 +28,7 @@ import org.robolectric.annotation.LooperMode
 import java.io.File
 
 /** Native UI geometry and view continuity checks; captures are synthetic fixtures. */
+@OptIn(ExperimentalTestApi::class)
 @RunWith(RobolectricTestRunner::class)
 @Config(application = FreshInstallApplication::class, sdk = [33], qualifiers = "w1280dp-h800dp-land-mdpi")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -75,8 +78,9 @@ class EditorChromeTest {
         assertTrue("Paper starts after two compact rows", compose.runOnIdle { view.top } <= 140)
         compose.onNodeWithContentDescription("Color and width").performClick()
         compose.onNodeWithContentDescription("Blue color").performClick()
-        compose.onNodeWithText("Thickness setting").performClick()
-        compose.onNodeWithText("Apply").performClick()
+        compose.onNodeWithContentDescription("Stroke thickness").performScrollTo().performSemanticsAction(SemanticsActions.SetProgress) { it(8f) }
+        compose.onNodeWithTag("ink-options").performKeyInput { pressKey(Key.Escape) }
+        compose.waitForIdle()
         compose.onNodeWithContentDescription("Stroke eraser").performClick()
         compose.runOnIdle { view.onTemporaryEraserChanged?.invoke(true) }
         compose.onNodeWithText("Side button · Eraser").assertIsDisplayed()
@@ -128,12 +132,15 @@ class EditorChromeTest {
             assertTrue("Touch target: $label", bounds.width >= 48f && bounds.height >= 48f)
             assertTrue("Pinned control: $label", bounds.left >= 0f && bounds.right <= 320f)
         }
-        compose.onNodeWithContentDescription("Pan").performScrollTo().assertIsDisplayed().performClick()
-        compose.runOnIdle { assertEquals(DrawingTool.HAND, notes().config.tool) }
+        compose.onNodeWithContentDescription("Line").performScrollTo().assertIsDisplayed().performClick()
+        compose.runOnIdle { assertEquals(DrawingTool.LINE, notes().config.tool) }
+        compose.onNodeWithContentDescription("Line").performClick()
+        compose.onNodeWithText("Rectangle").performClick()
+        compose.runOnIdle { assertEquals(DrawingTool.RECTANGLE, notes().config.tool) }
         compose.onNodeWithContentDescription("Color and width").performClick()
         compose.onNodeWithContentDescription("Blue color").assertIsDisplayed().performClick()
-        compose.onNodeWithText("Thickness setting").performClick()
-        compose.onNodeWithText("Apply").performClick()
+        compose.onNodeWithTag("ink-options").performKeyInput { pressKey(Key.Escape) }
+        compose.waitForIdle()
         compose.onNodeWithContentDescription("Show pages").performClick()
         compose.onNodeWithTag("pages-side-panel").assertDoesNotExist()
         compose.onNodeWithText("Close").performClick()

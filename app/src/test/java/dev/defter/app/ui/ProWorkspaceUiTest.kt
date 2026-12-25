@@ -5,6 +5,7 @@ import android.graphics.Canvas
 import android.os.Looper
 import android.view.View
 import android.view.ViewGroup
+import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.lifecycle.ViewModelProvider
@@ -27,6 +28,7 @@ import java.io.File
 import java.util.concurrent.TimeUnit
 
 /** Native Compose workflows. Screenshots are synthetic-data UI evidence, not device OCR evidence. */
+@OptIn(ExperimentalTestApi::class)
 @RunWith(RobolectricTestRunner::class)
 @Config(application = dev.defter.app.localization.TurkishTestApplication::class, sdk = [33], qualifiers = "w1280dp-h800dp-land-mdpi")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -151,12 +153,15 @@ class ProWorkspaceUiTest {
         val model = freshModel()
         createBook(model, "Matematik")
         fillLesson(model, "Türev ve değişim", "KONU ÖZETİ")
+        compose.onNodeWithContentDescription("Çizgi silgisi").performClick()
         compose.onNodeWithContentDescription("Renk ve kalınlık").performClick()
-        compose.onNodeWithText("Silgi seçenekleri").performClick()
         compose.onNodeWithText("Yalnız dokunulan bölüm").performClick()
         compose.onNodeWithText("Yalnız fosforlu").performClick()
-        compose.onNodeWithText("Tamam").performClick()
-        compose.runOnIdle { assertEquals(EraserMode.PARTIAL, model.config.eraserMode); assertEquals(EraserFilter.HIGHLIGHTER, model.config.eraserFilter) }
+        compose.runOnIdle {
+            assertEquals(EraserMode.PARTIAL, model.config.eraserMode); assertEquals(EraserFilter.HIGHLIGHTER, model.config.eraserFilter)
+        }
+        compose.onNodeWithTag("ink-options").performKeyInput { pressKey(Key.Escape) }
+        compose.waitForIdle()
         compose.onNodeWithContentDescription("Kement").performScrollTo().performClick().assertIsSelected()
         compose.onNodeWithContentDescription("Geri al").assertIsDisplayed()
         compose.onNodeWithContentDescription("Sekme Matematik").assertIsDisplayed()

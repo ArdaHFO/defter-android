@@ -471,10 +471,9 @@ private fun EditorScreen(model: DefterViewModel, onImage: () -> Unit, onPdf: () 
     var pageDialog by rememberSaveable { mutableStateOf(false) }
     var templateDialog by rememberSaveable { mutableStateOf(false) }
     var colorDialog by rememberSaveable { mutableStateOf(false) }
-    var widthDialog by rememberSaveable { mutableStateOf(false) }
     var textDialog by rememberSaveable { mutableStateOf(false) }
     var menu by remember { mutableStateOf(false) }
-    NoticeBlocker(colorDialog || widthDialog || textDialog || templateDialog || eraserDialog || geometryDialog || editTextId != null || cropImageId != null || selectionColorDialog || chooseTab || chooseReference || contextPoint != null)
+    NoticeBlocker(colorDialog || textDialog || templateDialog || eraserDialog || geometryDialog || editTextId != null || cropImageId != null || selectionColorDialog || chooseTab || chooseReference || contextPoint != null)
     val current = model.page
     // AndroidView observes snapshot reads separately from this composition. Capture
     // the page and its navigation token together so a new token cannot target an old page.
@@ -555,23 +554,17 @@ private fun EditorScreen(model: DefterViewModel, onImage: () -> Unit, onPdf: () 
         Box {
             IconButton(onClick = { menu = true }) { Icon(Icons.Outlined.MoreVert, tr("Defter menüsü")) }
             DropdownMenu(menu, onDismissRequest = { menu = false }) {
-                DropdownMenuItem(text = { Text(tr("Resim ekle")) }, leadingIcon = { Icon(Icons.Outlined.Image, null) }, onClick = { menu = false; onImage() })
                 DropdownMenuItem(text = { Text(tr("PDF içe aktar")) }, onClick = { menu = false; onImportPdf() })
-                DropdownMenuItem(text = { Text(tr("Panodan yapıştır")) }, leadingIcon = { Icon(Icons.Outlined.ContentPaste, null) }, onClick = { menu = false; model.paste() })
-                DropdownMenuItem(text = { Text(tr("Metin ekle")) }, leadingIcon = { Icon(Icons.Outlined.TextFields, null) }, onClick = { menu = false; textDialog = true })
                 HorizontalDivider()
                 DropdownMenuItem(text = { Text(tr("Sayfa şablonu")) }, onClick = { menu = false; templateDialog = true })
                 DropdownMenuItem(text = { Text(tr("Sayfayı çoğalt")) }, onClick = { menu = false; model.duplicatePage() })
-                DropdownMenuItem(text = { Text(tr("Silgi seçenekleri")) }, onClick = { menu = false; eraserDialog = true })
-                DropdownMenuItem(text = { Text(tr("Matematik araçları")) }, onClick = { menu = false; geometryDialog = true })
                 DropdownMenuItem(text = { Text(tr("El yazısını metne çevir")) }, onClick = { menu = false; model.recognizeHandwriting(selectedIds) })
                 DropdownMenuItem(text = { Text(tr("El yazısı ve arama")) }, onClick = { menu = false; onHandwriting() })
-                if (audioModel != null) DropdownMenuItem(text = { Text(tr("Ses kaydı ve transkript")) }, leadingIcon = { Icon(Icons.Outlined.Mic, null) }, onClick = { menu = false; audioModel.open(model.notebookId, model.notebook?.folderId) })
                 DropdownMenuItem(text = { Text(tr("Yan yana aç")) }, onClick = { menu = false; chooseReference = true })
                 DropdownMenuItem(text = { Text(tr("PDF olarak kaydet")) }, onClick = { menu = false; onPdf() })
                 DropdownMenuItem(text = { Text(tr("Tam yedek al")) }, onClick = { menu = false; onBackup() })
                 DropdownMenuItem(text = { Text(tr("Uygulama dili")) }, onClick = { menu = false; onLanguage() })
-                            DropdownMenuItem(text = { Text(tr("Görünüm")) }, onClick = { menu = false; onAppearance() })
+                DropdownMenuItem(text = { Text(tr("Görünüm")) }, onClick = { menu = false; onAppearance() })
             }
         }
         }
@@ -582,7 +575,7 @@ private fun EditorScreen(model: DefterViewModel, onImage: () -> Unit, onPdf: () 
                 if (model.config.tool == DrawingTool.HAND) selectTool(DrawingTool.PEN)
                 model.config = model.config.copy(touchDrawing = !model.config.touchDrawing)
             },
-            onColor = { colorDialog = true }, onWidth = { widthDialog = true },
+            onColor = { colorDialog = true }, onWidth = {},
             onEraser = { eraserDialog = true }, onGeometry = { geometryDialog = true },
             onImage = onImage, onText = { textDialog = true },
             onAudio = audioModel?.let { { it.open(model.notebookId, model.notebook?.folderId) } })
@@ -827,16 +820,6 @@ private fun EditorScreen(model: DefterViewModel, onImage: () -> Unit, onPdf: () 
         isHighlighter = effectiveTool == DrawingTool.HIGHLIGHTER,
         onDismiss = { colorDialog = false }
     ) { colorDialog = false; model.config = model.config.copy(color = it) }
-    if (widthDialog) {
-        var width by rememberSaveable { mutableFloatStateOf(model.config.width) }
-        AlertDialog(onDismissRequest = { widthDialog = false }, title = { Text(tr("Kalınlık")) },
-            text = { Column {
-                Text(String.format(Locale.forLanguageTag(AppLanguage.selectedTag), "%.1f", width), style = MaterialTheme.typography.bodyMedium.tabular())
-                Slider(width, { width = it }, valueRange = .8f..40f, modifier = Modifier.semantics { contentDescription = tr("Çizgi kalınlığı") })
-            } },
-            confirmButton = { TextButton(onClick = { model.config = model.config.copy(width = width); widthDialog = false }) { Text(tr("Uygula")) } },
-            dismissButton = { TextButton(onClick = { widthDialog = false }) { Text(tr("Vazgeç")) } })
-    }
     if (textDialog) NameDialog(tr("Metin ekle"), tr("Notun"), "", onDismiss = { textDialog = false }, multiline = true) { textDialog = false; model.addText(it) }
     if (templateDialog) {
         AlertDialog(onDismissRequest = { templateDialog = false }, title = { Text(tr("Sayfa şablonu")) },
