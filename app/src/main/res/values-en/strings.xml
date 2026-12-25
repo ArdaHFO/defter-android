@@ -672,4 +672,20 @@
     <string name="text_b621a4357064">Stroke preview</string>
     <string name="text_c04e89f0139b">Eraser size</string>
     <string name="text_1a116abb390d">Stroke thickness</string>
+    <string name="defter_eraser_auto_return">Return to previous tool after erasing</string>
+    <string name="defter_hold_to_shape">Draw and hold to create shapes</string>
+    <string name="defter_straight_highlighter">Straight-line highlight</string>
+    <string name="defter_eyedropper">Pick color from page</string>
+    <string name="defter_palette_classic">Classic</string>
+    <string name="defter_palette_pastel">Pastel</string>
+    <string name="defter_palette_dark_paper">Dark paper</string>
+    <string name="defter_favorite_colors">Favorite colors</string>
+    <string name="defter_add_favorite">Add to favorites</string>
+    <string name="defter_width_fine">Fine</string>
+    <string name="defter_width_medium">Medium</string>
+    <string name="defter_width_thick">Thick</string>
+    <string name="defter_clear_matching_ink">Clear matching ink</string>
+    <string name="defter_eyedropper_hint">Tap the page to pick a color</string>
+    <string name="defter_color_hue">Hue</string>
+    <string name="defter_color_sat_val">Saturation and brightness</string>
 </resources>

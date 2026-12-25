@@ -69,6 +69,7 @@ class DefterViewModel @JvmOverloads constructor(application: Application, privat
         }
     var loading by mutableStateOf(true); private set
     var busy by mutableStateOf(false); private set
+    var blockingBusy by mutableStateOf(false); private set
     var error by mutableStateOf<String?>(null); private set
     var notice by mutableStateOf<String?>(null); private set
     var pendingSaves by mutableIntStateOf(0); private set
@@ -189,15 +190,16 @@ class DefterViewModel @JvmOverloads constructor(application: Application, privat
         persistSession()
     }
 
-    private fun operation(block: suspend () -> Unit) {
-        if (loading) { viewModelScope.launch { startup.join(); operation(block) }; return }
+    private fun operation(blocking: Boolean = false, block: suspend () -> Unit) {
+        if (loading) { viewModelScope.launch { startup.join(); operation(blocking, block) }; return }
         if (busy) return
         invalidateWindowRequest()
         busy = true
+        if (blocking) blockingBusy = true
         viewModelScope.launch {
             try { block() }
             catch (e: Exception) { error = message(e) }
-            finally { busy = false; progress = ""; reconcilePageWindow(); persistSession() }
+            finally { busy = false; blockingBusy = false; progress = ""; reconcilePageWindow(); persistSession() }
         }
     }
 
@@ -315,7 +317,7 @@ class DefterViewModel @JvmOverloads constructor(application: Application, privat
         if (deleted) { openTabs = openTabs - id; tabPages.remove(id); state.remove<String>("tab-$id"); if (referenceNotebookId == id) closeReference() }
     }
 
-    fun permanentlyDeleteNotebooks(ids: Set<String>) = operation {
+    fun permanentlyDeleteNotebooks(ids: Set<String>) = operation(blocking = true) {
         awaitSaves()
         library = repository.permanentlyDeleteNotebooks(ids)
         openTabs = openTabs.filterNot { it in ids }
@@ -797,7 +799,7 @@ class DefterViewModel @JvmOverloads constructor(application: Application, privat
         }
     }
 
-    fun importPdf(uri: Uri) = operation {
+    fun importPdf(uri: Uri) = operation(blocking = true) {
         awaitSaves(); progress = tr("PDF sayfaları hazırlanıyor…")
         val name = runCatching {
             getApplication<Application>().contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
@@ -860,7 +862,7 @@ class DefterViewModel @JvmOverloads constructor(application: Application, privat
         } }
     }
 
-    fun recoverUnsavedAsCopies() = operation {
+    fun recoverUnsavedAsCopies() = operation(blocking = true) {
         lastSave?.join()
         for (failed in failedSaves.values.toList()) {
             val snapshot = latestSnapshots[failed.id] ?: failed
@@ -899,13 +901,13 @@ class DefterViewModel @JvmOverloads constructor(application: Application, privat
         }
     }
 
-    fun downloadHandwritingModel() = operation {
+    fun downloadHandwritingModel() = operation(blocking = true) {
         progress = tr("El yazısı modeli indiriliyor…")
         recognizer.downloadModel(recognitionLanguage)
         notice = tr("El yazısı modeli hazır. Tanıma artık cihazında çalışabilir.")
     }
 
-    fun recognizeHandwriting(selectedIds: Set<String> = emptySet()) = operation {
+    fun recognizeHandwriting(selectedIds: Set<String> = emptySet()) = operation(blocking = true) {
         awaitSaves()
         require(recognizer.isModelDownloaded(recognitionLanguage)) { tr("Önce el yazısı dil modelini indir.") }
         val doc = page ?: return@operation
@@ -935,7 +937,7 @@ class DefterViewModel @JvmOverloads constructor(application: Application, privat
         config = config.copy(tool = DrawingTool.SELECT); dismissRecognition()
     }
 
-    fun indexHandwriting() = operation {
+    fun indexHandwriting() = operation(blocking = true) {
         awaitSaves()
         require(recognizer.isModelDownloaded(recognitionLanguage)) { tr("Önce el yazısı dil modelini indir.") }
         val ids = library.notebooks.filter { it.deletedAt == null }.flatMap { it.pageIds }
@@ -957,7 +959,7 @@ class DefterViewModel @JvmOverloads constructor(application: Application, privat
 
     override fun onCleared() { recognizerInstance?.close(); super.onCleared() }
 
-    fun exportBackup(uri: Uri) = operation {
+    fun exportBackup(uri: Uri) = operation(blocking = true) {
         awaitSaves()
         withContext(Dispatchers.IO) {
             getApplication<Application>().contentResolver.openOutputStream(uri, "wt")?.use {
@@ -967,7 +969,7 @@ class DefterViewModel @JvmOverloads constructor(application: Application, privat
         notice = tr("Tam yedek kaydedildi. Dosyayı cihazının dışında da saklayabilirsin.")
     }
 
-    fun importBackup(uri: Uri) = operation {
+    fun importBackup(uri: Uri) = operation(blocking = true) {
         awaitSaves()
         library = withContext(Dispatchers.IO) {
             getApplication<Application>().contentResolver.openInputStream(uri)?.use {
@@ -977,7 +979,7 @@ class DefterViewModel @JvmOverloads constructor(application: Application, privat
         notice = tr("Yedek içe aktarıldı. Mevcut defterlerin korundu.")
     }
 
-    fun exportPdf(uri: Uri) = operation {
+    fun exportPdf(uri: Uri) = operation(blocking = true) {
         awaitSaves()
         val book = notebook ?: error(tr("Önce bir defter aç."))
         withContext(Dispatchers.IO) {

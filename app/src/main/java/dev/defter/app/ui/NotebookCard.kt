@@ -5,6 +5,7 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -79,7 +80,8 @@ internal fun NotebookCard(model: DefterViewModel, book: Notebook, trash: Boolean
                 Modifier.align(Alignment.TopStart).semantics { contentDescription = tr("Silmek için seç: %1\$s", book.title) })
             Box(Modifier.align(Alignment.TopEnd)) {
                 IconButton(onClick = { menu = true }, enabled = !model.busy,
-                    modifier = Modifier.padding(4.dp).background(MaterialTheme.colorScheme.surface, RoundedCornerShape(12.dp))) {
+                    modifier = Modifier.padding(4.dp).background(MaterialTheme.colorScheme.surface, RoundedCornerShape(12.dp))
+                        .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(12.dp))) {
                     Icon(Icons.Outlined.MoreHoriz, tr("%1\$s seçenekleri", book.title), Modifier.size(21.dp))
                 }
                 DropdownMenu(menu, onDismissRequest = { menu = false }) {

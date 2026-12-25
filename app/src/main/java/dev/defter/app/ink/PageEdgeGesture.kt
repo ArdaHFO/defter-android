@@ -21,6 +21,9 @@ internal class PageEdgePull(
 
     private var distancePx = 0f // Positive is a pull down at the top, negative is up at the bottom.
     private var armed = false
+    /** Damped visual-only translation in px during overscroll. Never affects document coordinates. */
+    val visualOffsetPx: Float
+        get() = if (distancePx == 0f) 0f else (distancePx / (1f + abs(distancePx) / thresholdPx)) * 0.25f
     val progress: PageEdgeProgress?
         get() = if (distancePx == 0f) null else PageEdgeProgress(
             if (distancePx > 0f) PageEdgeDirection.PREVIOUS else PageEdgeDirection.NEXT,

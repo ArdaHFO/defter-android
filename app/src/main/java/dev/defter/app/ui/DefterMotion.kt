@@ -5,6 +5,8 @@ import android.database.ContentObserver
 import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
+import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.Easing
 import androidx.compose.animation.core.TweenSpec
 import androidx.compose.animation.core.tween
 import androidx.compose.runtime.Composable
@@ -17,11 +19,12 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.platform.LocalContext
 
 internal val LocalDefterAnimationsEnabled = staticCompositionLocalOf { true }
+internal val DefterEaseOut = CubicBezierEasing(0.23f, 1f, 0.32f, 1f)
 
 /** Compose applies nonzero system duration scales itself. Do not multiply them a second time. */
 @Composable
-fun <T> defterTween(durationMillis: Int = 160): TweenSpec<T> =
-    tween(durationMillis = if (LocalDefterAnimationsEnabled.current) durationMillis else 0)
+fun <T> defterTween(durationMillis: Int = 160, easing: Easing = DefterEaseOut): TweenSpec<T> =
+    tween(durationMillis = if (LocalDefterAnimationsEnabled.current) durationMillis else 0, easing = easing)
 
 @Composable
 internal fun rememberDefterAnimationsEnabled(): Boolean {

@@ -96,7 +96,7 @@ fun AudioWorkspace(audio: AudioViewModel, notes: DefterViewModel) {
             Surface(Modifier.widthIn(max = 1080.dp).fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), shape = DefterDesign.CardShape, color = MaterialTheme.colorScheme.secondaryContainer) {
                 Row(Modifier.padding(start = 16.dp, end = 8.dp, top = 4.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                     CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
-                    Text(tr("Metne çevriliyor · %1\$s / %2\$s", TranscriptTools.clock(work.completedMs), TranscriptTools.clock(work.totalMs)), Modifier.weight(1f).padding(start = 10.dp), style = MaterialTheme.typography.bodySmall)
+                    Text(tr("Metne çevriliyor · %1\$s / %2\$s", TranscriptTools.clock(work.completedMs), TranscriptTools.clock(work.totalMs)), Modifier.weight(1f).padding(start = 10.dp), style = MaterialTheme.typography.bodySmall.tabular())
                     TextButton(onClick = audio.transcription::pause, modifier = Modifier.heightIn(min = 48.dp)) { Text(tr("Duraklat")) }
                 }
             }
@@ -119,7 +119,7 @@ fun AudioWorkspace(audio: AudioViewModel, notes: DefterViewModel) {
             }
             LazyColumn(Modifier.widthIn(max = 1080.dp).fillMaxWidth().weight(1f), contentPadding = PaddingValues(horizontal = 20.dp, vertical = 20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 item {
-                    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    ScrollHintRow(Modifier.fillMaxWidth(), Arrangement.spacedBy(10.dp), edgeColor = MaterialTheme.colorScheme.background) {
                         Button(onClick = { create = true }, enabled = !audio.busy && !capture.isBusy, modifier = Modifier.heightIn(min = 50.dp), shape = DefterDesign.ControlShape, contentPadding = PaddingValues(horizontal = 18.dp, vertical = 12.dp)) { Icon(Icons.Outlined.Mic, null, Modifier.size(20.dp)); Spacer(Modifier.width(8.dp)); Text(tr("Kayıt başlat")) }
                         OutlinedButton(onClick = { audio.prepareImport(); picker { importAudio.launch(arrayOf("audio/*")) } }, enabled = !audio.busy, modifier = Modifier.heightIn(min = 50.dp), shape = DefterDesign.ControlShape, border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant), contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp)) { Icon(Icons.Outlined.AudioFile, null, Modifier.size(20.dp)); Spacer(Modifier.width(8.dp)); Text(tr("Ses içe aktar")) }
                     }
@@ -142,14 +142,30 @@ fun AudioWorkspace(audio: AudioViewModel, notes: DefterViewModel) {
                         onDelete = { pendingPurge = trashSelection.filter { it in selectableIds }.takeIf { it.isNotEmpty() } })
                 }
                 if (records.isEmpty()) item {
+                    val isSearch = audio.query.isNotBlank()
+                    val emptyIcon = when {
+                        isSearch -> Icons.Outlined.SearchOff
+                        showTrash -> Icons.Outlined.DeleteOutline
+                        else -> Icons.Outlined.GraphicEq
+                    }
+                    val emptyTitle = when {
+                        isSearch -> tr("Ses kaydı bulunamadı.")
+                        showTrash -> tr("Silinen ses yok")
+                        else -> tr("Henüz ses kaydı yok")
+                    }
+                    val emptySubtitle = when {
+                        isSearch -> tr("Başka bir adla aramayı dene.")
+                        showTrash -> tr("Çöp kutusu boş")
+                        else -> tr("Mikrofonla kaydet veya cihazından bir ses dosyası ekle.")
+                    }
                     Surface(Modifier.fillMaxWidth(), shape = DefterDesign.CardShape, color = MaterialTheme.colorScheme.surface, border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)) {
                         Column(Modifier.fillMaxWidth().padding(horizontal = 28.dp, vertical = 42.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                             Surface(shape = DefterDesign.CardShape, color = MaterialTheme.colorScheme.primaryContainer) {
-                                Icon(Icons.Outlined.GraphicEq, null, Modifier.padding(20.dp).size(40.dp), tint = MaterialTheme.colorScheme.primary)
+                                Icon(emptyIcon, null, Modifier.padding(20.dp).size(40.dp), tint = MaterialTheme.colorScheme.primary)
                             }
                             Spacer(Modifier.height(22.dp))
-                            Text(if (showTrash) tr("Silinen ses yok") else tr("Henüz ses kaydı yok"), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
-                            Text(tr("Mikrofonla kaydet veya cihazından bir ses dosyası ekle."), Modifier.widthIn(max = 340.dp).padding(top = 10.dp), style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(emptyTitle, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
+                            Text(emptySubtitle, Modifier.widthIn(max = 340.dp).padding(top = 10.dp), style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
                 }
@@ -165,7 +181,7 @@ fun AudioWorkspace(audio: AudioViewModel, notes: DefterViewModel) {
                             }
                             Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
                                 Text(item.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                                Text("${TranscriptTools.clock(item.durationMs)} · ${audio.library.notebooks.firstOrNull { it.id == item.notebookId }?.title ?: tr("Bağımsız ses")}", Modifier.padding(top = 4.dp), maxLines = 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text("${TranscriptTools.clock(item.durationMs)} · ${audio.library.notebooks.firstOrNull { it.id == item.notebookId }?.title ?: tr("Bağımsız ses")}", Modifier.padding(top = 4.dp), maxLines = 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall.tabular(), color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                             Box {
                                 IconButton(onClick = { menu = true }, enabled = !audio.busy) { Icon(Icons.Outlined.MoreVert, tr("Ses seçenekleri %1\$s", item.title)) }
@@ -211,7 +227,7 @@ fun AudioWorkspace(audio: AudioViewModel, notes: DefterViewModel) {
 }
 
 @Composable
-fun AudioRecorderStrip(audio: AudioViewModel, pageId: String?, onOpen: () -> Unit) {
+fun AudioRecorderStrip(audio: AudioViewModel, pageId: String?, onOpen: () -> Unit, inEditor: Boolean = false) {
     val capture by audio.recorder.state.collectAsState()
     if (!capture.isBusy && capture.error == null) return
     val stripColor by animateColorAsState(
@@ -220,12 +236,12 @@ fun AudioRecorderStrip(audio: AudioViewModel, pageId: String?, onOpen: () -> Uni
     )
     Surface(modifier = Modifier.fillMaxWidth(), color = stripColor) {
         Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-            Column(Modifier.widthIn(max = 1080.dp).fillMaxWidth().animateContentSize(defterTween(200))) {
-                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            Column(Modifier.widthIn(max = 1080.dp).fillMaxWidth().then(if (inEditor) Modifier else Modifier.animateContentSize(defterTween(200)))) {
+                ScrollHintRow(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp), Arrangement.spacedBy(4.dp), edgeColor = stripColor) {
                     TextButton(onClick = onOpen, modifier = Modifier.heightIn(min = 48.dp), contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp)) {
                         Icon(Icons.Outlined.Mic, null, Modifier.size(20.dp))
                         Spacer(Modifier.width(8.dp))
-                        Text("${if (capture.phase == AudioRecorderPhase.PAUSED) tr("Duraklatıldı") else if (capture.phase == AudioRecorderPhase.FINALIZING) tr("Kaydediliyor") else tr("Ses kaydı")} · ${TranscriptTools.clock(capture.elapsedMs)}", fontWeight = FontWeight.SemiBold)
+                        Text("${if (capture.phase == AudioRecorderPhase.PAUSED) tr("Duraklatıldı") else if (capture.phase == AudioRecorderPhase.FINALIZING) tr("Kaydediliyor") else tr("Ses kaydı")} · ${TranscriptTools.clock(capture.elapsedMs)}", fontWeight = FontWeight.SemiBold, style = LocalTextStyle.current.tabular())
                     }
                     if (capture.phase == AudioRecorderPhase.RECORDING) FilledTonalIconButton(onClick = { audio.recorder.pause() }, modifier = Modifier.size(48.dp)) { Icon(Icons.Outlined.Pause, tr("Ses kaydını duraklat")) }
                     if (capture.phase == AudioRecorderPhase.PAUSED) FilledTonalIconButton(onClick = audio::resumeRecording, modifier = Modifier.size(48.dp)) { Icon(Icons.Outlined.FiberManualRecord, tr("Ses kaydına devam et")) }
@@ -264,7 +280,7 @@ private fun AudioDetail(audio: AudioViewModel, notes: DefterViewModel, recording
                         onPlayPause = audio::togglePlayback,
                         onSpeed = { audio.player.setSpeed(if (playback.speed >= 2f) .75f else playback.speed + .25f) }
                     )
-                    Slider(value = position.toFloat().coerceIn(0f, recording.durationMs.coerceAtLeast(1).toFloat()), onValueChange = { audio.player.seekTo(it.toLong()) }, valueRange = 0f..recording.durationMs.coerceAtLeast(1).toFloat(), enabled = recording.durationMs > 0 && !capture.isBusy, modifier = Modifier.padding(top = 8.dp))
+                    Slider(value = position.toFloat().coerceIn(0f, recording.durationMs.coerceAtLeast(1).toFloat()), onValueChange = { audio.player.seekTo(it.toLong()) }, valueRange = 0f..recording.durationMs.coerceAtLeast(1).toFloat(), enabled = recording.durationMs > 0 && !capture.isBusy, modifier = Modifier.padding(top = 8.dp).semantics { contentDescription = tr("Ses kaydı") })
                     if (playback.error != null && playback.recordingId == recording.id) Text(playback.error.orEmpty(), color = MaterialTheme.colorScheme.error)
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant, modifier = Modifier.padding(vertical = 4.dp))
                     Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -306,7 +322,7 @@ private fun AudioDetail(audio: AudioViewModel, notes: DefterViewModel, recording
                         TextButton(onClick = { audio.playAt(mark.positionMs) }, modifier = Modifier.heightIn(min = 48.dp)) {
                             Icon(Icons.Outlined.BookmarkBorder, null, Modifier.size(20.dp))
                             Spacer(Modifier.width(8.dp))
-                            Text("${TranscriptTools.clock(mark.positionMs)} · ${mark.label}", textAlign = TextAlign.Start)
+                            Text("${TranscriptTools.clock(mark.positionMs)} · ${mark.label}", maxLines = 2, overflow = TextOverflow.Ellipsis, style = LocalTextStyle.current.tabular(), textAlign = TextAlign.Start)
                         }
                         val pageOwner = mark.pageId?.let { pageId -> audio.library.notebooks.firstOrNull { pageId in it.pageIds || pageId in it.trashedPageIds } }
                         if (mark.pageId != null && pageOwner != null && pageOwner.deletedAt == null && mark.pageId in pageOwner.pageIds) {
@@ -328,12 +344,12 @@ private fun AudioDetail(audio: AudioViewModel, notes: DefterViewModel, recording
         }
         items(recording.transcript, key = { it.id }) { segment ->
             val current = playback.isPlaying && playback.recordingId == recording.id && position in segment.startMs..segment.endMs
-            val segmentColor by animateColorAsState(if (current) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface, defterTween(220), label = "transcriptSegmentColor")
-            val segmentBorder by animateColorAsState(if (current) MaterialTheme.colorScheme.primary.copy(alpha = .45f) else MaterialTheme.colorScheme.outlineVariant, defterTween(220), label = "transcriptSegmentBorder")
+            val segmentColor by animateColorAsState(if (current) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface, defterTween(80), label = "transcriptSegmentColor")
+            val segmentBorder by animateColorAsState(if (current) MaterialTheme.colorScheme.primary.copy(alpha = .45f) else MaterialTheme.colorScheme.outlineVariant, defterTween(80), label = "transcriptSegmentBorder")
             Surface(Modifier.fillMaxWidth().semantics { selected = current }, shape = DefterDesign.CardShape, color = segmentColor, border = BorderStroke(1.dp, segmentBorder)) {
                 Column(Modifier.padding(horizontal = 18.dp, vertical = 12.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        TextButton(onClick = { audio.playAt(segment.startMs) }, modifier = Modifier.heightIn(min = 48.dp), contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp)) { Text(TranscriptTools.clock(segment.startMs), fontWeight = FontWeight.SemiBold); Spacer(Modifier.width(4.dp)); Icon(Icons.Outlined.PlayArrow, null, Modifier.size(18.dp)) }
+                        TextButton(onClick = { audio.playAt(segment.startMs) }, modifier = Modifier.heightIn(min = 48.dp), contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp)) { Text(TranscriptTools.clock(segment.startMs), fontWeight = FontWeight.SemiBold, style = LocalTextStyle.current.tabular()); Spacer(Modifier.width(4.dp)); Icon(Icons.Outlined.PlayArrow, null, Modifier.size(18.dp)) }
                         Spacer(Modifier.weight(1f))
                         if (active && !processing) IconButton(onClick = { editId = segment.id; editText = segment.text }) { Icon(Icons.Outlined.Edit, tr("Transkript bölümünü düzenle")) }
                         if (notes.page != null && active) IconButton(onClick = { notes.addText(segment.text); audio.close() }) { Icon(Icons.Outlined.PostAdd, tr("Transkripti açık sayfaya ekle")) }
@@ -347,8 +363,29 @@ private fun AudioDetail(audio: AudioViewModel, notes: DefterViewModel, recording
     if (confirmRestart) AlertDialog(onDismissRequest = { confirmRestart = false }, title = { Text(tr("Transkript yeniden oluşturulsun mu?")) }, text = { Text(tr("Mevcut transkript ve yaptığın metin düzeltmeleri yeni sonuçla değiştirilecek. Ses kaydı korunur.")) },
         confirmButton = { TextButton(onClick = { audio.transcribe(language, true); confirmRestart = false }) { Text(tr("Yeniden oluştur")) } }, dismissButton = { TextButton(onClick = { confirmRestart = false }) { Text(tr("Vazgeç")) } })
     NoticeBlocker(editId != null)
-    if (editId != null) AlertDialog(onDismissRequest = { editId = null }, title = { Text(tr("Transkripti düzenle")) }, text = { OutlinedTextField(editText, { editText = it }, Modifier.fillMaxWidth().heightIn(min = 140.dp, max = 300.dp), label = { Text(tr("Konuşma metni")) }) },
-        confirmButton = { TextButton(onClick = { audio.editSegment(editId!!, editText); editId = null }, enabled = editText.isNotBlank() && editText.length <= 10000) { Text(tr("Kaydet")) } }, dismissButton = { TextButton(onClick = { editId = null }) { Text(tr("Vazgeç")) } })
+    if (editId != null) {
+        val tooLong = editText.length > 10000
+        val empty = editText.isBlank()
+        AlertDialog(
+            onDismissRequest = { editId = null },
+            title = { Text(tr("Transkripti düzenle")) },
+            text = {
+                OutlinedTextField(
+                    editText, { editText = it },
+                    Modifier.fillMaxWidth().heightIn(min = 140.dp, max = 300.dp),
+                    label = { Text(tr("Konuşma metni")) },
+                    isError = empty || tooLong,
+                    supportingText = when {
+                        tooLong -> { { Text("${tr("Metin çok uzun.")} (${editText.length} / 10000)", style = MaterialTheme.typography.bodySmall.tabular()) } }
+                        empty -> { { Text(tr("Transkript metni boş olamaz.")) } }
+                        else -> null
+                    }
+                )
+            },
+            confirmButton = { TextButton(onClick = { audio.editSegment(editId!!, editText); editId = null }, enabled = !empty && !tooLong) { Text(tr("Kaydet")) } },
+            dismissButton = { TextButton(onClick = { editId = null }) { Text(tr("Vazgeç")) } }
+        )
+    }
 }
 
 @Composable
@@ -365,11 +402,30 @@ private fun AudioFilterChip(selected: Boolean, onClick: () -> Unit, title: Strin
 @Composable
 private fun AudioNameDialog(title: String, initial: String, onDismiss: () -> Unit, onSave: (String) -> Unit) {
     var value by rememberSaveable { mutableStateOf(initial) }
-    AlertDialog(onDismissRequest = onDismiss, title = { Text(title) }, text = { OutlinedTextField(value, { value = it }, singleLine = true, label = { Text(tr("Kayıt adı")) }) },
-        confirmButton = { TextButton(onClick = { onSave(value.trim()) }, enabled = value.isNotBlank() && value.trim().length <= 180) { Text(tr("Tamam")) } }, dismissButton = { TextButton(onClick = onDismiss) { Text(tr("Vazgeç")) } })
+    val trimmed = value.trim()
+    val tooLong = trimmed.length > 180
+    val empty = trimmed.isEmpty()
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title) },
+        text = {
+            OutlinedTextField(
+                value, { value = it }, singleLine = true,
+                label = { Text(tr("Kayıt adı")) },
+                isError = empty || tooLong,
+                supportingText = when {
+                    tooLong -> { { Text("${trimmed.length} / 180", style = MaterialTheme.typography.bodySmall.tabular()) } }
+                    empty -> { { Text(tr("Ad 1–200 karakter olmalı.")) } }
+                    else -> null
+                }
+            )
+        },
+        confirmButton = { TextButton(onClick = { onSave(trimmed) }, enabled = !empty && !tooLong) { Text(tr("Tamam")) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(tr("Vazgeç")) } }
+    )
 }
 
 @Composable
 private fun AudioDestinationDialog(title: String, entries: List<Pair<String?, String>>, onDismiss: () -> Unit, onChoose: (String?) -> Unit) {
-    AlertDialog(onDismissRequest = onDismiss, title = { Text(title) }, text = { LazyColumn(Modifier.heightIn(max = 360.dp)) { items(entries) { (id, name) -> TextButton(onClick = { onChoose(id) }, Modifier.fillMaxWidth()) { Text(name) } } } }, confirmButton = { TextButton(onClick = onDismiss) { Text(tr("Vazgeç")) } })
+    AlertDialog(onDismissRequest = onDismiss, title = { Text(title) }, text = { LazyColumn(Modifier.heightIn(max = 360.dp)) { items(entries) { (id, name) -> TextButton(onClick = { onChoose(id) }, Modifier.fillMaxWidth()) { Text(name, maxLines = 2, overflow = TextOverflow.Ellipsis) } } } }, confirmButton = { TextButton(onClick = onDismiss) { Text(tr("Vazgeç")) } })
 }

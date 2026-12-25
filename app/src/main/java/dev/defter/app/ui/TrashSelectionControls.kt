@@ -15,19 +15,27 @@ import dev.defter.app.localization.quantity
 
 @Composable
 fun TrashSelectionBar(total: Int, selected: Int, busy: Boolean, onSelectAll: () -> Unit, onClear: () -> Unit, onDelete: () -> Unit) {
-    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(vertical = 4.dp),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(tr("%1\$d seçildi", selected), style = MaterialTheme.typography.labelLarge)
-        TextButton(onClick = if (selected == total && total > 0) onClear else onSelectAll, enabled = !busy && total > 0,
-            modifier = Modifier.heightIn(min = 48.dp)) {
-            Text(if (selected == total && total > 0) tr("Seçimi temizle") else tr("Tümünü seç"))
-        }
-        FilledTonalButton(onClick = onDelete, enabled = !busy && selected > 0,
-            modifier = Modifier.heightIn(min = 48.dp),
-            colors = ButtonDefaults.filledTonalButtonColors(containerColor = MaterialTheme.colorScheme.errorContainer, contentColor = MaterialTheme.colorScheme.onErrorContainer)) {
-            Icon(Icons.Outlined.DeleteForever, null, Modifier.size(20.dp))
-            Spacer(Modifier.width(6.dp))
-            Text(tr("Seçilenleri sil"))
+    BoxWithConstraints(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+        val barWidth = maxWidth
+        Row(
+            Modifier.horizontalScroll(rememberScrollState()).widthIn(min = barWidth),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(tr("%1\$d seçildi", selected), style = MaterialTheme.typography.labelLarge.tabular(), modifier = Modifier.widthIn(min = 84.dp))
+                TextButton(onClick = if (selected == total && total > 0) onClear else onSelectAll, enabled = !busy && total > 0,
+                    modifier = Modifier.heightIn(min = 48.dp)) {
+                    Text(if (selected == total && total > 0) tr("Seçimi temizle") else tr("Tümünü seç"))
+                }
+            }
+            FilledTonalButton(onClick = onDelete, enabled = !busy && selected > 0,
+                modifier = Modifier.heightIn(min = 48.dp),
+                colors = ButtonDefaults.filledTonalButtonColors(containerColor = MaterialTheme.colorScheme.errorContainer, contentColor = MaterialTheme.colorScheme.onErrorContainer)) {
+                Icon(Icons.Outlined.DeleteForever, null, Modifier.size(20.dp))
+                Spacer(Modifier.width(6.dp))
+                Text(tr("Seçilenleri sil"))
+            }
         }
     }
 }

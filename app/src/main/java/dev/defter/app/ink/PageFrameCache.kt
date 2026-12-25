@@ -49,6 +49,8 @@ internal class PageFrameCache(
     private var baselineSession: Long? = null
     private val main = Handler(Looper.getMainLooper())
     private val paint = Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG)
+    private val scratchClip = Rect()
+    private val scratchRectF = RectF()
     private val failed = mutableMapOf<String, Key>()
     internal var synchronousRenders = 0; private set
     internal var backgroundRenders = 0; private set
@@ -100,19 +102,32 @@ internal class PageFrameCache(
         val opaque = Color.alpha(page.backgroundColor) == 255
         if (exact && opaque && patch?.request?.key?.matches(key) == true) drawEntry(canvas, patch)
         if (exact && opaque && allowDetail && editSession == null && scale > entry!!.request.factor * 1.4f) {
-            val clip = Rect()
-            if (canvas.getClipBounds(clip) && clip.intersect(0, 0, ceil(page.width).toInt(), ceil(page.height).toInt())) {
-                val request = Request(key, clip, factor(clip, scale, maxPixels), true)
-                if (patch == null || !patch.request.matches(request)) enqueue(request)
+            if (canvas.getClipBounds(scratchClip) && scratchClip.intersect(0, 0, ceil(page.width).toInt(), ceil(page.height).toInt())) {
+                val nextFactor = factor(scratchClip, scale, maxPixels)
+                if (patch == null || !patch.request.detail || !patch.request.key.matches(key) ||
+                    patch.request.region != scratchClip || patch.request.factor != nextFactor) {
+                    enqueue(Request(key, Rect(scratchClip), nextFactor, true))
+                }
             }
         }
-        val retained = pages.keys + queue.map { it.key.page.id } + listOfNotNull(active?.key?.page?.id, baseline?.request?.key?.page?.id, page.id)
-        desired.keys.retainAll(retained.toSet())
     }
 
     private fun drawEntry(canvas: Canvas, entry: Entry) {
         paint.alpha = 255
-        canvas.drawBitmap(entry.bitmap, null, RectF(entry.request.region), paint)
+        scratchRectF.set(entry.request.region)
+        canvas.drawBitmap(entry.bitmap, null, scratchRectF, paint)
+    }
+
+    private fun pruneDesired() {
+        val iterator = desired.keys.iterator()
+        while (iterator.hasNext()) {
+            val id = iterator.next()
+            val keep = id in pages ||
+                active?.key?.page?.id == id ||
+                baseline?.request?.key?.page?.id == id ||
+                queue.any { it.key.page.id == id }
+            if (!keep) iterator.remove()
+        }
     }
 
     private fun factor(region: Rect, desired: Float, pixels: Double): Float =
@@ -196,6 +211,7 @@ internal class PageFrameCache(
                     } else bitmap?.recycle() // never published to a display list
                     if (!request.cancelled && presentable && failure != null) { failed[request.key.page.id] = request.key; onError(failure!!) }
                     startNext()
+                    pruneDesired()
                 } else bitmap?.recycle()
             }
         }
@@ -221,6 +237,7 @@ internal class PageFrameCache(
         while (pages.size >= 2) pages.remove(pages.keys.first())
         pages[entry.request.key.page.id] = entry
         detail?.takeIf { !it.request.key.matches(entry.request.key) }?.let { detail = null }
+        pruneDesired()
     }
 
     fun retainPages(ids: Set<String>) {

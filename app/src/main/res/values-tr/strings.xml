@@ -672,4 +672,20 @@
     <string name="text_b621a4357064">Çizgi önizlemesi</string>
     <string name="text_c04e89f0139b">Silgi boyutu</string>
     <string name="text_1a116abb390d">Çizgi kalınlığı</string>
+    <string name="defter_eraser_auto_return">Sildikten sonra önceki araca dön</string>
+    <string name="defter_hold_to_shape">Çiz ve beklet ile şekil oluştur</string>
+    <string name="defter_straight_highlighter">Düz satır vurgusu</string>
+    <string name="defter_eyedropper">Sayfadan renk al</string>
+    <string name="defter_palette_classic">Klasik</string>
+    <string name="defter_palette_pastel">Pastel</string>
+    <string name="defter_palette_dark_paper">Koyu kâğıt</string>
+    <string name="defter_favorite_colors">Favori renkler</string>
+    <string name="defter_add_favorite">Favoriye ekle</string>
+    <string name="defter_width_fine">İnce</string>
+    <string name="defter_width_medium">Orta</string>
+    <string name="defter_width_thick">Kalın</string>
+    <string name="defter_clear_matching_ink">Filtreye göre çizimleri temizle</string>
+    <string name="defter_eyedropper_hint">Renk seçmek için sayfaya dokun</string>
+    <string name="defter_color_hue">Ton</string>
+    <string name="defter_color_sat_val">Doygunluk ve parlaklık</string>
 </resources>

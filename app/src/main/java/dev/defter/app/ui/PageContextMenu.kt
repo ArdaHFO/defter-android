@@ -9,6 +9,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.*
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalWindowInfo
@@ -46,9 +47,16 @@ internal fun PageContextMenu(point: IntOffset, hasSelection: Boolean, hasContent
     var entered by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { entered = true }
     val alpha by animateFloatAsState(if (entered) 1f else 0f, defterTween(100), label = "Context menu entry")
+    val scale by animateFloatAsState(if (entered) 1f else 0.95f, defterTween(120), label = "Context menu scale")
+    val origin = if (direction == LayoutDirection.Rtl) TransformOrigin(1f, 0f) else TransformOrigin(0f, 0f)
     Popup(popupPositionProvider = PointMenuPosition(point, margin, left, top, right, bottom), onDismissRequest = onDismiss,
         properties = PopupProperties(focusable = true, dismissOnBackPress = true, dismissOnClickOutside = true)) {
-        Surface(modifier = Modifier.testTag("page-context-menu").graphicsLayer { this.alpha = alpha }, shape = DefterDesign.CardShape, shadowElevation = 6.dp, color = MaterialTheme.colorScheme.surface,
+        Surface(modifier = Modifier.testTag("page-context-menu").graphicsLayer {
+            this.alpha = alpha
+            scaleX = scale
+            scaleY = scale
+            transformOrigin = origin
+        }, shape = DefterDesign.CardShape, shadowElevation = 6.dp, color = MaterialTheme.colorScheme.surface,
             border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)) {
             Column(Modifier.widthIn(max = maxWidth).heightIn(max = maxHeight).verticalScroll(rememberScrollState()).padding(vertical = 8.dp)) {
                 Row(Modifier.fillMaxWidth().padding(start = 16.dp), verticalAlignment = Alignment.CenterVertically) {

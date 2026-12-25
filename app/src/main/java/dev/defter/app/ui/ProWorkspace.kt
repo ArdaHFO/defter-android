@@ -32,6 +32,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.toArgb
 import dev.defter.app.DefterViewModel
@@ -72,7 +73,7 @@ fun NotebookPickerDialog(model: DefterViewModel, title: String, onChoose: (Strin
                     contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp)) {
                     Icon(Icons.Outlined.AutoStories, null, Modifier.size(21.dp)); Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                        Text(book.title, maxLines = 2, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurface)
+                        Text(book.title, maxLines = 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurface)
                         Text(quantity("%1\$s sayfa", book.pageIds.size), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     Icon(Icons.AutoMirrored.Outlined.ArrowForward, null, Modifier.size(18.dp))
@@ -93,8 +94,13 @@ fun WorkspacePanes(model: DefterViewModel, modifier: Modifier = Modifier, editor
         Layout(content = {
             Box(Modifier.fillMaxSize()) { editor() }
             if (reference) Box(Modifier.fillMaxSize().drawBehind {
-                if (horizontal) drawLine(divider, androidx.compose.ui.geometry.Offset(size.width - 1, 0f), androidx.compose.ui.geometry.Offset(size.width - 1, size.height))
-                else drawLine(divider, androidx.compose.ui.geometry.Offset(0f, size.height - 1), androidx.compose.ui.geometry.Offset(size.width, size.height - 1))
+                val stroke = 1.dp.toPx()
+                if (horizontal) {
+                    val x = if (layoutDirection == LayoutDirection.Rtl) 0f else size.width - stroke
+                    drawLine(divider, androidx.compose.ui.geometry.Offset(x, 0f), androidx.compose.ui.geometry.Offset(x, size.height), strokeWidth = stroke)
+                } else {
+                    drawLine(divider, androidx.compose.ui.geometry.Offset(0f, size.height - stroke), androidx.compose.ui.geometry.Offset(size.width, size.height - stroke), strokeWidth = stroke)
+                }
             }) { ReferencePane(model) }
         }, modifier = Modifier.fillMaxSize()) { children, constraints ->
             val w = constraints.maxWidth; val h = constraints.maxHeight
@@ -114,7 +120,7 @@ internal fun EditorPageWorkspace(model: DefterViewModel, pagesOpen: Boolean, onC
         val wide = maxWidth >= 1000.dp
         val panelWidth = model.uiPreferences.pagesWidth.dp.coerceAtMost((maxWidth - 600.dp).coerceAtLeast(0.dp))
         Row(Modifier.fillMaxSize()) {
-            if (wide) AnimatedSidePanel(pagesOpen, panelWidth, Modifier.testTag("pages-side-panel")) {
+            if (wide) AnimatedSidePanel(pagesOpen, panelWidth, Modifier.testTag("pages-side-panel"), fromStart = true) {
                 Row(Modifier.fillMaxSize()) {
                     Box(Modifier.weight(1f).fillMaxHeight()) { PageManagerDialog(model, embedded = true, onDismiss = onClose) }
                     VerticalDivider()
@@ -185,7 +191,7 @@ fun PageSearchResults(model: DefterViewModel) {
                     Icon(Icons.Outlined.Description, null, Modifier.size(22.dp))
                     Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text(tr("%1\$s · %2\$s. sayfa", result.title, result.pageNumber), fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurface)
+                        Text(tr("%1\$s · %2\$s. sayfa", result.title, result.pageNumber), maxLines = 2, overflow = TextOverflow.Ellipsis, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurface)
                         Text(result.excerpt, maxLines = 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }

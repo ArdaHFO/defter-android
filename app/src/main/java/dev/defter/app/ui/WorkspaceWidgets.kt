@@ -17,31 +17,43 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.*
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import android.os.SystemClock
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
+private var lastTooltipDismissedAtMs: Long = 0L
+
 /** Hints appear only where hidden content actually exists and never intercept input. */
 @Composable
-internal fun ScrollHintRow(modifier: Modifier = Modifier, arrangement: Arrangement.Horizontal = Arrangement.Start, content: @Composable RowScope.() -> Unit) {
+internal fun ScrollHintRow(
+    modifier: Modifier = Modifier,
+    arrangement: Arrangement.Horizontal = Arrangement.Start,
+    edgeColor: Color = MaterialTheme.colorScheme.surface,
+    content: @Composable RowScope.() -> Unit
+) {
     val scroll = rememberScrollState()
-    val surface = MaterialTheme.colorScheme.surface
     val ink = MaterialTheme.colorScheme.onSurfaceVariant
     Box(modifier.drawWithContent {
         drawContent()
         val band = minOf(14.dp.toPx(), size.width / 3)
-        fun edge(start: Boolean) {
-            val x = if (start) 0f else size.width - band
-            drawRect(Brush.horizontalGradient(if (start) listOf(surface, Color.Transparent) else listOf(Color.Transparent, surface), x, x + band), Offset(x, 0f), androidx.compose.ui.geometry.Size(band, size.height))
+        val rtl = layoutDirection == LayoutDirection.Rtl
+        fun edge(isLeft: Boolean) {
+            val x = if (isLeft) 0f else size.width - band
+            drawRect(Brush.horizontalGradient(if (isLeft) listOf(edgeColor, Color.Transparent) else listOf(Color.Transparent, edgeColor), x, x + band), Offset(x, 0f), androidx.compose.ui.geometry.Size(band, size.height))
             val middle = size.height / 2
-            val near = if (start) 3.dp.toPx() else size.width - 3.dp.toPx()
-            val inner = near + if (start) 3.dp.toPx() else -3.dp.toPx()
+            val near = if (isLeft) 3.dp.toPx() else size.width - 3.dp.toPx()
+            val inner = near + if (isLeft) 3.dp.toPx() else -3.dp.toPx()
             drawPath(Path().apply { moveTo(inner, middle - 4.dp.toPx()); lineTo(near, middle); lineTo(inner, middle + 4.dp.toPx()) }, ink, style = Stroke(1.5.dp.toPx()))
         }
-        if (scroll.canScrollBackward) edge(true)
-        if (scroll.canScrollForward) edge(false)
+        val showLeft = if (rtl) scroll.canScrollForward else scroll.canScrollBackward
+        val showRight = if (rtl) scroll.canScrollBackward else scroll.canScrollForward
+        if (showLeft) edge(true)
+        if (showRight) edge(false)
     }) {
         Row(Modifier.fillMaxWidth().horizontalScroll(scroll).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = arrangement, content = content)
@@ -55,7 +67,13 @@ internal fun DefterTooltip(label: String, content: @Composable () -> Unit) {
     val state = rememberTooltipState()
     val scope = rememberCoroutineScope()
     var hover by remember { mutableStateOf<Job?>(null) }
-    DisposableEffect(label) { onDispose { hover?.cancel(); state.dismiss() } }
+    DisposableEffect(label) {
+        onDispose {
+            hover?.cancel()
+            if (state.isVisible) lastTooltipDismissedAtMs = SystemClock.uptimeMillis()
+            state.dismiss()
+        }
+    }
     TooltipBox(positionProvider = TooltipDefaults.rememberPlainTooltipPositionProvider(),
         tooltip = { PlainTooltip { Text(label) } }, state = state, focusable = false,
         modifier = Modifier.pointerInput(label) {
@@ -63,9 +81,16 @@ internal fun DefterTooltip(label: String, content: @Composable () -> Unit) {
                 while (true) {
                     val event = awaitPointerEvent(PointerEventPass.Initial)
                     if (event.type == PointerEventType.Enter && event.changes.any { it.type == PointerType.Stylus || it.type == PointerType.Eraser }) {
-                        hover?.cancel(); hover = scope.launch { delay(450); state.show() }
+                        hover?.cancel()
+                        val warm = SystemClock.uptimeMillis() - lastTooltipDismissedAtMs in 0L..300L
+                        hover = scope.launch {
+                            if (!warm) delay(450)
+                            state.show()
+                        }
                     } else if (event.type == PointerEventType.Exit || event.type == PointerEventType.Press) {
-                        hover?.cancel(); state.dismiss()
+                        hover?.cancel()
+                        if (state.isVisible) lastTooltipDismissedAtMs = SystemClock.uptimeMillis()
+                        state.dismiss()
                     }
                 }
             }
@@ -74,11 +99,13 @@ internal fun DefterTooltip(label: String, content: @Composable () -> Unit) {
 
 /** Reserve the final width once. Animate only the panel layer, never the ink surface. */
 @Composable
-internal fun AnimatedSidePanel(visible: Boolean, width: Dp, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+internal fun AnimatedSidePanel(visible: Boolean, width: Dp, modifier: Modifier = Modifier, fromStart: Boolean = false, content: @Composable () -> Unit) {
     val transition = remember { MutableTransitionState(false) }
     transition.targetState = visible
     val density = LocalDensity.current
-    val distance = with(density) { 8.dp.roundToPx() }
+    val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+    val step = with(density) { 8.dp.roundToPx() }
+    val distance = if (fromStart xor rtl) -step else step
     if (transition.currentState || transition.targetState) Box(modifier.width(width).fillMaxHeight()) {
         AnimatedVisibility(visibleState = transition,
             enter = fadeIn(defterTween(130)) + slideInHorizontally(defterTween(130)) { distance },

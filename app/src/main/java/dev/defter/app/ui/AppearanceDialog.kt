@@ -46,7 +46,7 @@ internal fun AppearanceDialog(model: DefterViewModel, onDismiss: () -> Unit) {
             Text(tr("Panel boyutları"), style = MaterialTheme.typography.titleSmall)
             PanelWidthSlider(tr("Sayfa paneli"), pages, 240f..420f) { pages = it }
             PanelWidthSlider(tr("Ses paneli"), audio, 320f..560f) { audio = it }
-            Text(tr("Referans alanı · %1\$s%%", (reference * 100).toInt()), style = MaterialTheme.typography.bodyMedium)
+            Text(tr("Referans alanı · %1\$s%%", (reference * 100).toInt()), style = MaterialTheme.typography.bodyMedium.tabular())
             Slider(reference, { reference = it }, valueRange = .3f.. .7f, modifier = Modifier.semantics { contentDescription = tr("Referans alanı") })
             Text(tr("Paneller kullanılabilir alana uyarlanır. Boyutlar Uygula ile değişir."), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             TextButton(onClick = { theme = ThemeMode.SYSTEM; layout = LibraryLayout.GRID; pages = 304f; audio = 380f; reference = .5f }) { Text(tr("Görünümü sıfırla")) }

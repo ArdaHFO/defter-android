@@ -68,8 +68,8 @@ object DefterDesign {
         bodyMedium = type(15, 23, FontWeight.Normal),
         bodySmall = type(13, 19, FontWeight.Normal),
         labelLarge = type(15, 22, FontWeight.Medium),
-        labelMedium = type(13, 18, FontWeight.Medium),
-        labelSmall = type(12, 17, FontWeight.Medium)
+        labelMedium = type(13, 18, FontWeight.Medium, 0.2f),
+        labelSmall = type(12, 17, FontWeight.Medium, 0.2f)
     )
 
     private fun type(size: Int, lineHeight: Int, weight: FontWeight, tracking: Float = 0f) = TextStyle(
@@ -125,6 +125,8 @@ private val DefterDarkColors = darkColorScheme(
     primaryContainer = Color(0xFF173C68), onPrimaryContainer = Color(0xFFD6E5FF),
     secondary = Color(0xFF9CD5BB), onSecondary = Color(0xFF123C2E),
     secondaryContainer = Color(0xFF224B3B), onSecondaryContainer = Color(0xFFBDEED4),
+    tertiary = Color(0xFFE0C28A), onTertiary = Color(0xFF42300E),
+    tertiaryContainer = Color(0xFF533F1D), onTertiaryContainer = Color(0xFFF6E0B5),
     background = Color(0xFF111419), onBackground = Color(0xFFE5E9F1),
     surface = Color(0xFF191D24), onSurface = Color(0xFFE5E9F1),
     surfaceVariant = Color(0xFF242A34), onSurfaceVariant = Color(0xFFB6BFCD),
@@ -134,8 +136,11 @@ private val DefterDarkColors = darkColorScheme(
     outline = Color(0xFF8C98AA), outlineVariant = Color(0xFF465160),
     error = Color(0xFFFFB4BA), onError = Color(0xFF641B27),
     errorContainer = Color(0xFF7D2938), onErrorContainer = Color(0xFFFFDADC),
-    inverseSurface = Color(0xFFE5E9F1), inverseOnSurface = Color(0xFF242A34), inversePrimary = DefterDesign.Accent
+    inverseSurface = Color(0xFFE5E9F1), inverseOnSurface = Color(0xFF242A34), inversePrimary = DefterDesign.Accent,
+    scrim = Color(0xFF000000)
 )
+
+internal fun TextStyle.tabular(): TextStyle = copy(fontFeatureSettings = "tnum")
 
 @Composable
 fun DefterTheme(mode: ThemeMode = ThemeMode.SYSTEM, content: @Composable () -> Unit) {

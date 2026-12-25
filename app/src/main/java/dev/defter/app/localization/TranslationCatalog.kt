@@ -678,6 +678,22 @@ internal object TranslationCatalog {
         "İşlem tamamlanamadı. Lütfen yeniden dene." to TranslationEntry(R.string.text_d89d434aafa3, "The operation could not be completed. Please try again."),
         "Şekil hizalama" to TranslationEntry(R.string.text_51eff8265248, "Shape snapping"),
         "Şekilleri hizala" to TranslationEntry(R.string.text_9dee3f205dbb, "Snap shapes"),
-        "“%1\$s” defterini daha sonra geri getirebilirsin." to TranslationEntry(R.string.text_e000f7a00edb, "You can restore the notebook “%1\$s” later.")
+        "“%1\$s” defterini daha sonra geri getirebilirsin." to TranslationEntry(R.string.text_e000f7a00edb, "You can restore the notebook “%1\$s” later."),
+        "Sildikten sonra önceki araca dön" to TranslationEntry(R.string.defter_eraser_auto_return, "Return to previous tool after erasing"),
+        "Çiz ve beklet ile şekil oluştur" to TranslationEntry(R.string.defter_hold_to_shape, "Draw and hold to create shapes"),
+        "Düz satır vurgusu" to TranslationEntry(R.string.defter_straight_highlighter, "Straight-line highlight"),
+        "Sayfadan renk al" to TranslationEntry(R.string.defter_eyedropper, "Pick color from page"),
+        "Klasik" to TranslationEntry(R.string.defter_palette_classic, "Classic"),
+        "Pastel" to TranslationEntry(R.string.defter_palette_pastel, "Pastel"),
+        "Koyu kâğıt" to TranslationEntry(R.string.defter_palette_dark_paper, "Dark paper"),
+        "Favori renkler" to TranslationEntry(R.string.defter_favorite_colors, "Favorite colors"),
+        "Favoriye ekle" to TranslationEntry(R.string.defter_add_favorite, "Add to favorites"),
+        "İnce" to TranslationEntry(R.string.defter_width_fine, "Fine"),
+        "Orta" to TranslationEntry(R.string.defter_width_medium, "Medium"),
+        "Kalın" to TranslationEntry(R.string.defter_width_thick, "Thick"),
+        "Filtreye göre çizimleri temizle" to TranslationEntry(R.string.defter_clear_matching_ink, "Clear matching ink"),
+        "Renk seçmek için sayfaya dokun" to TranslationEntry(R.string.defter_eyedropper_hint, "Tap the page to pick a color"),
+        "Ton" to TranslationEntry(R.string.defter_color_hue, "Hue"),
+        "Doygunluk ve parlaklık" to TranslationEntry(R.string.defter_color_sat_val, "Saturation and brightness")
     )
 }

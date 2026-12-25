@@ -3,6 +3,7 @@ package dev.defter.app.ink
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.graphics.Color
 import android.graphics.DashPathEffect
 import android.graphics.Paint
 import android.graphics.Path
@@ -10,6 +11,7 @@ import android.graphics.RectF
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
 import android.view.ScaleGestureDetector
 import android.view.View
@@ -18,10 +20,15 @@ import android.view.VelocityTracker
 import android.widget.OverScroller
 import dev.defter.app.localization.tr
 import dev.defter.app.model.*
+import kotlin.math.PI
 import kotlin.math.abs
+import kotlin.math.atan2
 import kotlin.math.ceil
+import kotlin.math.cos
 import kotlin.math.hypot
 import kotlin.math.max
+import kotlin.math.round
+import kotlin.math.sin
 
 /** Native document-coordinate editor. Only completed gestures become persistent edits. */
 class NotebookCanvas(context: Context) : View(context) {
@@ -88,6 +95,18 @@ class NotebookCanvas(context: Context) : View(context) {
     var onSelectionIdsChanged: ((Set<String>) -> Unit)? = null
     var onEditingError: ((String) -> Unit)? = null
     var onTemporaryEraserChanged: ((Boolean) -> Unit)? = null
+    var eyedropperActive: Boolean = false
+        set(value) {
+            if (field == value) return
+            field = value
+            clearEyedropper()
+            if (value) cancelGesture()
+            invalidate()
+        }
+    var onColorPicked: ((Int) -> Unit)? = null
+    var onEraserStrokeFinished: (() -> Unit)? = null
+    var onUndoRequested: (() -> Unit)? = null
+    var onRedoRequested: (() -> Unit)? = null
     /** Coordinates are logical page coordinates, not screen/window coordinates. */
     var onContextMenuRequested: ((Float, Float) -> Unit)? = null
     var onPageEdgeGesture: ((PageEdgeDirection) -> Unit)? = null
@@ -112,7 +131,24 @@ class NotebookCanvas(context: Context) : View(context) {
     private val continuous: Boolean get() = pageOrder.isNotEmpty() && !isReadOnly
     private var lastNavigationToken: Long? = null
     private var pendingNavigation: Pair<String, Boolean>? = null
-    private var viewportNotification: Runnable? = null
+    private val viewportRunnable = Runnable {
+        if (!continuous) return@Runnable
+        val top = -offsetY / scale
+        val bottom = (height - offsetY) / scale
+        val slots = strip.visible(top, bottom)
+        val visible = slots.map { it.id }
+        val center = strip.nearest((height / 2f - offsetY) / scale)?.id
+        onViewportChanged?.invoke(NotebookViewport(center, slots.map {
+            PageViewportSlice(it.id, ((top - it.top) / it.height).coerceIn(0f, 1f), ((bottom - it.top) / it.height).coerceIn(0f, 1f))
+        }, (-offsetX / (scale * PageStripLayout.WIDTH)).coerceIn(0f, 1f),
+            ((width - offsetX) / (scale * PageStripLayout.WIDTH)).coerceIn(0f, 1f)))
+        if (visible != lastVisibleIds || center != lastCenterId) {
+            lastVisibleIds = visible
+            lastCenterId = center
+            onVisiblePagesChanged?.invoke(visible, center)
+        }
+        if (isEnabled && !inputPagePinned && pointerId < 0 && !multiTouch && !contextMenuShown && center != null && selection.isEmpty()) activatePage(center)
+    }
     private var lastVisibleIds: List<String> = emptyList()
     private var lastCenterId: String? = null
     private val placeholderPaint = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -201,28 +237,8 @@ class NotebookCanvas(context: Context) : View(context) {
 
     private fun notifyViewport() {
         if (!continuous || width <= 0 || height <= 0) return
-        viewportNotification?.let(gestureHandler::removeCallbacks)
-        val task = Runnable {
-            viewportNotification = null
-            if (!continuous) return@Runnable
-            val top = -offsetY / scale
-            val bottom = (height - offsetY) / scale
-            val slots = strip.visible(top, bottom)
-            val visible = slots.map { it.id }
-            val center = strip.nearest((height / 2f - offsetY) / scale)?.id
-            onViewportChanged?.invoke(NotebookViewport(center, slots.map {
-                PageViewportSlice(it.id, ((top - it.top) / it.height).coerceIn(0f, 1f), ((bottom - it.top) / it.height).coerceIn(0f, 1f))
-            }, (-offsetX / (scale * PageStripLayout.WIDTH)).coerceIn(0f, 1f),
-                ((width - offsetX) / (scale * PageStripLayout.WIDTH)).coerceIn(0f, 1f)))
-            if (visible != lastVisibleIds || center != lastCenterId) {
-                lastVisibleIds = visible
-                lastCenterId = center
-                onVisiblePagesChanged?.invoke(visible, center)
-            }
-            if (isEnabled && !inputPagePinned && pointerId < 0 && !multiTouch && !contextMenuShown && center != null && selection.isEmpty()) activatePage(center)
-        }
-        viewportNotification = task
-        gestureHandler.post(task)
+        gestureHandler.removeCallbacks(viewportRunnable)
+        gestureHandler.post(viewportRunnable)
     }
 
     private fun activatePage(id: String): Boolean {
@@ -267,6 +283,32 @@ class NotebookCanvas(context: Context) : View(context) {
     private val edgePull = PageEdgePull(96f * resources.displayMetrics.density)
     private var publishedEdgeProgress: PageEdgeProgress? = null
     private var longPressTask: Runnable? = null
+    private var holdToShapeTask: Runnable? = null
+    private var holdAnchorX = 0f
+    private var holdAnchorY = 0f
+    private var holdPathLength = 0f
+    private val holdSlopPx = 8f * resources.displayMetrics.density
+    private val minHoldPathPx = 24f * resources.displayMetrics.density
+    private val holdDurationMs = 450L
+    private var heldShapeActive = false
+    private var multiTapStartTime = 0L
+    private var multiTapMaxPointers = 0
+    private var multiTapMoved = false
+    private var multiTapStartFocusX = 0f
+    private var multiTapStartFocusY = 0f
+    private var eraserCursorX = -1f
+    private var eraserCursorY = -1f
+    private var eraserCursorVisible = false
+    private val eraserCursorPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
+    private val eraserCursorFillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+    private var eyedropperPointerId = -1
+    private var eyedropperScreenX = 0f
+    private var eyedropperScreenY = 0f
+    private var eyedropperColor: Int? = null
+    private val eyedropperPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val eyedropperStrokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
+    private var sampleBitmap: Bitmap? = null
+    private var sampleCanvas: Canvas? = null
     private var gestureSequence = 0L
     private var fingerPanEligible = false
     private var fingerPanMoved = false
@@ -300,6 +342,10 @@ class NotebookCanvas(context: Context) : View(context) {
     private var dragFrameBase: List<PageElement>? = null
     private var dragFrameInput: List<PageElement>? = null
     private var dragFrameElements: List<PageElement>? = null
+    private var cachedSelectedElements: List<PageElement>? = null
+    private var cachedSelectedIds: Set<String> = emptySet()
+    private var cachedSelectedBounds: RectF? = null
+    private val scratchSelectionBounds = RectF()
     private val lassoPath = Path()
     private val selectionPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = 0xFF6558D9.toInt()
@@ -311,7 +357,7 @@ class NotebookCanvas(context: Context) : View(context) {
         override fun onScaleBegin(detector: ScaleGestureDetector): Boolean = !stylusActive
         override fun onScale(detector: ScaleGestureDetector): Boolean {
             if (stylusActive) return false
-            val newZoom = (zoom * detector.scaleFactor).coerceIn(1f, 6f)
+            val newZoom = (zoom * detector.scaleFactor).coerceIn(0.85f, 6.5f)
             if (newZoom != zoom) inputPagePinned = false
             val logicalX = (detector.focusX - offsetX) / scale
             val logicalY = (detector.focusY - offsetY) / scale
@@ -373,6 +419,8 @@ class NotebookCanvas(context: Context) : View(context) {
         // AndroidView may share an unclipped Compose drawing surface with sibling controls.
         // Clip in view coordinates before applying the document viewport transform.
         canvas.clipRect(0, 0, width, height)
+        val edgeOffset = edgePull.visualOffsetPx
+        if (edgeOffset != 0f) canvas.translate(0f, edgeOffset)
         if (continuous) {
             for (slot in strip.visible(-offsetY / scale, (height - offsetY) / scale)) {
                 val pageSave = canvas.save()
@@ -391,6 +439,7 @@ class NotebookCanvas(context: Context) : View(context) {
                 canvas.restoreToCount(pageSave)
             }
             canvas.restoreToCount(saved)
+            drawOverlays(canvas, page)
             return
         }
         canvas.translate(offsetX, offsetY)
@@ -398,6 +447,34 @@ class NotebookCanvas(context: Context) : View(context) {
         canvas.clipRect(0f, 0f, page.width, page.height)
         drawPageContents(canvas, page, assets, true)
         canvas.restoreToCount(saved)
+        drawOverlays(canvas, page)
+    }
+
+    private fun drawOverlays(canvas: Canvas, page: PageDocument) {
+        val density = resources.displayMetrics.density
+        if (eraserCursorVisible && !isReadOnly) {
+            val radiusPx = max(12f, config.width * 2f) * pageScale
+            val darkPaper = Color.luminance(page.backgroundColor) < 0.45f
+            eraserCursorFillPaint.color = if (darkPaper) 0x22FFFFFF else 0x1A000000
+            eraserCursorPaint.color = if (darkPaper) 0xCCFFFFFF.toInt() else 0x9924344B.toInt()
+            eraserCursorPaint.strokeWidth = 1.5f * density
+            canvas.drawCircle(eraserCursorX, eraserCursorY, radiusPx, eraserCursorFillPaint)
+            canvas.drawCircle(eraserCursorX, eraserCursorY, radiusPx, eraserCursorPaint)
+        }
+        val sampled = eyedropperColor
+        if (eyedropperActive && sampled != null && !isReadOnly) {
+            val radius = 24f * density
+            val cx = eyedropperScreenX.coerceIn(radius + 4f * density, (width - radius - 4f * density).coerceAtLeast(radius))
+            val cy = (eyedropperScreenY - 56f * density).coerceAtLeast(radius + 4f * density)
+            eyedropperPaint.color = sampled
+            canvas.drawCircle(cx, cy, radius, eyedropperPaint)
+            eyedropperStrokePaint.color = 0xFFFFFFFF.toInt()
+            eyedropperStrokePaint.strokeWidth = 3f * density
+            canvas.drawCircle(cx, cy, radius, eyedropperStrokePaint)
+            eyedropperStrokePaint.color = 0x66000000
+            eyedropperStrokePaint.strokeWidth = 1f * density
+            canvas.drawCircle(cx, cy, radius + 1.5f * density, eyedropperStrokePaint)
+        }
     }
 
     private fun drawPageContents(canvas: Canvas, page: PageDocument, pageAssets: Map<String, Bitmap>, active: Boolean) {
@@ -424,12 +501,19 @@ class NotebookCanvas(context: Context) : View(context) {
             else PageRenderer.drawElement(canvas, it, pageAssets)
         }
         previewShape?.let { PageRenderer.drawElement(canvas, it, pageAssets) }
-        val selectedBounds = if (selection.isEmpty()) null else InkEditing.groupBounds(previewPage.elements.filter { it.id in selection })
+        val selectedBounds = if (selection.isEmpty()) null else {
+            if (cachedSelectedElements !== previewPage.elements || cachedSelectedIds != selection) {
+                cachedSelectedElements = previewPage.elements
+                cachedSelectedIds = selection.toSet()
+                cachedSelectedBounds = InkEditing.groupBounds(previewPage.elements.filter { it.id in selection })
+            }
+            cachedSelectedBounds
+        }
         if (selectedBounds != null && !isTemporaryEraserActive) {
-            val bounds = selectedBounds
-            bounds.inset(-8f / pageScale, -8f / pageScale)
+            scratchSelectionBounds.set(selectedBounds)
+            scratchSelectionBounds.inset(-8f / pageScale, -8f / pageScale)
             selectionPaint.strokeWidth = 1.5f / pageScale
-            canvas.drawRect(bounds, selectionPaint)
+            canvas.drawRect(scratchSelectionBounds, selectionPaint)
         }
         if (mode == Mode.LASSO && points.isNotEmpty()) {
             lassoPath.rewind()
@@ -458,11 +542,17 @@ class NotebookCanvas(context: Context) : View(context) {
             return false
         }
         if (document == null) return false
+        if (eyedropperActive && !isReadOnly) {
+            handleEyedropperTouch(event)
+            return true
+        }
         if (event.actionMasked == MotionEvent.ACTION_DOWN) stopFling()
         parent?.requestDisallowInterceptTouchEvent(true)
         if (event.actionMasked == MotionEvent.ACTION_CANCEL) {
+            val wasMultiTouch = multiTouch || event.pointerCount >= 2
             cancelGesture()
-            scaleDetector.onTouchEvent(event)
+            resetMultiTap()
+            if (wasMultiTouch) scaleDetector.onTouchEvent(event)
             invalidate()
             return true
         }
@@ -487,8 +577,10 @@ class NotebookCanvas(context: Context) : View(context) {
 
         if (event.actionMasked == MotionEvent.ACTION_DOWN) {
             cancelGesture()
+            multiTapStartTime = event.eventTime
+            multiTapMaxPointers = 1
+            multiTapMoved = false
             if (continuous && toolType == MotionEvent.TOOL_TYPE_FINGER) velocity = VelocityTracker.obtain().also { it.addMovement(event) }
-            scaleDetector.onTouchEvent(event)
             beginGesture(event, actionIndex, false)
             return true
         }
@@ -496,9 +588,19 @@ class NotebookCanvas(context: Context) : View(context) {
 
         if (event.actionMasked == MotionEvent.ACTION_POINTER_DOWN && event.pointerCount >= 2) {
             // The initial finger line remains transient, so pinch never leaves a stray mark.
+            val tapStart = multiTapStartTime.takeIf { it > 0L } ?: event.eventTime
+            val tapMax = max(multiTapMaxPointers, event.pointerCount)
+            val tapMoved = multiTapMoved
             cancelGesture()
             multiTouch = true
+            multiTapStartTime = tapStart
+            multiTapMaxPointers = tapMax
+            multiTapMoved = tapMoved
             val focus = focus(event)
+            if (tapMax == 2) {
+                multiTapStartFocusX = focus.first
+                multiTapStartFocusY = focus.second
+            }
             lastFocusX = focus.first
             lastFocusY = focus.second
             scaleDetector.onTouchEvent(event)
@@ -508,6 +610,9 @@ class NotebookCanvas(context: Context) : View(context) {
         if (multiTouch) {
             if (event.actionMasked == MotionEvent.ACTION_MOVE) {
                 val focus = focus(event)
+                if (hypot(focus.first - multiTapStartFocusX, focus.second - multiTapStartFocusY) > touchSlop) {
+                    multiTapMoved = true
+                }
                 if (focus.first != lastFocusX || focus.second != lastFocusY) inputPagePinned = false
                 offsetX += focus.first - lastFocusX
                 offsetY += focus.second - lastFocusY
@@ -522,11 +627,27 @@ class NotebookCanvas(context: Context) : View(context) {
                 val focus = focus(event, excluding)
                 lastFocusX = focus.first
                 lastFocusY = focus.second
-                if (event.actionMasked == MotionEvent.ACTION_UP) { cancelGesture(); notifyViewport() }
+                if (event.actionMasked == MotionEvent.ACTION_UP) {
+                    val elapsed = event.eventTime - multiTapStartTime
+                    val isQuickTap = !multiTapMoved && elapsed in 0L..250L
+                    val tapPointers = multiTapMaxPointers
+                    resetMultiTap()
+                    snapZoomToBounds()
+                    cancelGesture()
+                    notifyViewport()
+                    if (isQuickTap && !isReadOnly) {
+                        if (tapPointers == 2) {
+                            performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                            onUndoRequested?.invoke()
+                        } else if (tapPointers == 3) {
+                            performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                            onRedoRequested?.invoke()
+                        }
+                    }
+                }
             }
             return true
         }
-        scaleDetector.onTouchEvent(event)
         handleActivePointer(event)
         return true
     }
@@ -571,6 +692,10 @@ class NotebookCanvas(context: Context) : View(context) {
         when (tool) {
             DrawingTool.PEN, DrawingTool.HIGHLIGHTER -> {
                 mode = Mode.INK
+                holdAnchorX = lastFocusX
+                holdAnchorY = lastFocusY
+                holdPathLength = 0f
+                heldShapeActive = false
                 points.add(InkPoint(startX, startY, pressure(event, index)))
                 previewStroke = StrokeElement(
                     points = points,
@@ -581,6 +706,9 @@ class NotebookCanvas(context: Context) : View(context) {
             }
             DrawingTool.ERASER -> {
                 mode = Mode.ERASE
+                eraserCursorX = lastFocusX
+                eraserCursorY = lastFocusY
+                eraserCursorVisible = true
                 eraseAt(startX, startY)
             }
             DrawingTool.LINE, DrawingTool.ARROW, DrawingTool.RECTANGLE, DrawingTool.ELLIPSE -> {
@@ -639,6 +767,7 @@ class NotebookCanvas(context: Context) : View(context) {
                 var flingX = 0f
                 var flingY = 0f
                 val wasContextMenuShown = contextMenuShown
+                val wasRealEraserStroke = !canceled && mode == Mode.ERASE && !isTemporaryEraserActive && gestureConfig.tool == DrawingTool.ERASER
                 if (!canceled) {
                     // A release reported only on UP must not create a new pen dot or
                     // connect ink across the preceding eraser segment.
@@ -660,7 +789,9 @@ class NotebookCanvas(context: Context) : View(context) {
                 invalidate()
                 // Clear the contact before external code can switch pages or open a dialog.
                 if (!canceled && !wasContextMenuShown) performClick()
+                if (wasRealEraserStroke) onEraserStrokeFinished?.invoke()
                 edgeDirection?.let {
+                    performHapticFeedback(if (Build.VERSION.SDK_INT >= 30) HapticFeedbackConstants.CONFIRM else HapticFeedbackConstants.VIRTUAL_KEY)
                     if (!continuous || pageOrder.lastOrNull()?.let(::activatePage) == true) onPageEdgeGesture?.invoke(it)
                 }
                 if (!canceled && edgeDirection == null) startFling(flingX, flingY)
@@ -688,6 +819,7 @@ class NotebookCanvas(context: Context) : View(context) {
     private fun setTemporaryEraser(active: Boolean) {
         if (isTemporaryEraserActive == active) return
         isTemporaryEraserActive = active
+        performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
         onTemporaryEraserChanged?.invoke(active)
         invalidate()
     }
@@ -730,11 +862,26 @@ class NotebookCanvas(context: Context) : View(context) {
         val index = if (stylusActive) event.findPointerIndex(pointerId) else event.actionIndex
         if (index < 0 || index >= event.pointerCount || event.getToolType(index) != MotionEvent.TOOL_TYPE_STYLUS) return false
         if (event.actionMasked == MotionEvent.ACTION_HOVER_EXIT) {
-            if (!stylusActive) setTemporaryEraser(false)
+            if (!stylusActive) {
+                setTemporaryEraser(false)
+                if (eraserCursorVisible) { eraserCursorVisible = false; invalidate() }
+            }
         } else if (stylusActive) {
             switchToolSegment(event, index)
         } else {
             updateTemporaryEraser(event, index)
+            val hoverTool = if (isReadOnly) DrawingTool.HAND
+                else if (event.getToolType(index) == MotionEvent.TOOL_TYPE_ERASER || sideButtonHeld(event, index)) DrawingTool.ERASER
+                else config.tool
+            if (hoverTool == DrawingTool.ERASER) {
+                eraserCursorX = event.getX(index)
+                eraserCursorY = event.getY(index)
+                eraserCursorVisible = true
+                invalidate()
+            } else if (eraserCursorVisible) {
+                eraserCursorVisible = false
+                invalidate()
+            }
         }
         return true
     }
@@ -747,15 +894,44 @@ class NotebookCanvas(context: Context) : View(context) {
         val y = pageY(screenY)
         when (mode) {
             Mode.INK -> {
-                for (history in 0 until event.historySize) {
-                    appendPoint(pageX(event.getHistoricalX(index, history)),
-                        pageY(event.getHistoricalY(index, history)),
-                        if (stylusActive) event.getHistoricalPressure(index, history).coerceIn(0f, 1f) else 1f)
+                val strokeKind = previewStroke?.kind
+                if (strokeKind == InkKind.HIGHLIGHTER && gestureConfig.straightHighlighter && points.isNotEmpty() && x.isFinite() && y.isFinite()) {
+                    val step = 15.0 * PI / 180.0
+                    val dx = x - startX
+                    val dy = y - startY
+                    val angle = round(atan2(dy.toDouble(), dx.toDouble()) / step) * step
+                    val length = hypot(dx, dy)
+                    val snappedX = startX + cos(angle).toFloat() * length
+                    val snappedY = startY + sin(angle).toFloat() * length
+                    val p0 = points.first()
+                    points.clear()
+                    points.add(p0)
+                    points.add(InkPoint(snappedX, snappedY, pressure(event, index)))
+                } else {
+                    for (history in 0 until event.historySize) {
+                        appendPoint(pageX(event.getHistoricalX(index, history)),
+                            pageY(event.getHistoricalY(index, history)),
+                            if (stylusActive) event.getHistoricalPressure(index, history).coerceIn(0f, 1f) else 1f)
+                    }
+                    appendPoint(x, y, pressure(event, index))
+                    if (strokeKind == InkKind.PEN && gestureConfig.holdToShape) {
+                        val movedFromLast = hypot(screenX - lastFocusX, screenY - lastFocusY)
+                        if (movedFromLast.isFinite()) holdPathLength += movedFromLast
+                        if (hypot(screenX - holdAnchorX, screenY - holdAnchorY) > holdSlopPx) {
+                            holdAnchorX = screenX
+                            holdAnchorY = screenY
+                            scheduleHoldToShape()
+                        } else if (holdToShapeTask == null && holdPathLength >= minHoldPathPx) {
+                            scheduleHoldToShape()
+                        }
+                    }
                 }
-                appendPoint(x, y, pressure(event, index))
             }
             Mode.SHAPE -> if (x.isFinite() && y.isFinite()) previewShape = previewShape?.let { InkEditing.snapped(it, x, y, gestureConfig.shapeSnap, gestureConfig.snapAngleDegrees) }
             Mode.ERASE -> {
+                eraserCursorX = screenX
+                eraserCursorY = screenY
+                eraserCursorVisible = true
                 for (history in 0 until event.historySize) {
                     eraseTo(pageX(event.getHistoricalX(index, history)),
                         pageY(event.getHistoricalY(index, history)))
@@ -835,6 +1011,7 @@ class NotebookCanvas(context: Context) : View(context) {
                 resetEdgePull()
                 val hit = document?.elements?.lastOrNull { ElementGeometry.hitTest(it, pageX, pageY, 12f / pageScale) }
                 if (hit?.id !in selection) select(hit?.id)
+                performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
                 invalidate()
                 callback(pageX, pageY)
                 true
@@ -849,6 +1026,108 @@ class NotebookCanvas(context: Context) : View(context) {
         longPressTask = null
     }
 
+    private fun scheduleHoldToShape() {
+        cancelHoldToShape()
+        if (holdPathLength < minHoldPathPx || !gestureConfig.holdToShape || heldShapeActive) return
+        val sequence = gestureSequence
+        val task = Runnable {
+            holdToShapeTask = null
+            guardEditing {
+                if (sequence != gestureSequence || !isEnabled || isReadOnly || pointerId < 0 || mode != Mode.INK || !gestureConfig.holdToShape) return@guardEditing false
+                val stroke = previewStroke ?: return@guardEditing false
+                if (stroke.kind != InkKind.PEN) return@guardEditing false
+                val recognized = ShapeRecognizer.recognize(stroke) ?: return@guardEditing false
+                performHapticFeedback(if (Build.VERSION.SDK_INT >= 30) HapticFeedbackConstants.CONFIRM else HapticFeedbackConstants.VIRTUAL_KEY)
+                previewStroke = null
+                previewShape = recognized
+                startX = recognized.startX
+                startY = recognized.startY
+                mode = Mode.SHAPE
+                heldShapeActive = true
+                invalidate()
+                true
+            }
+        }
+        holdToShapeTask = task
+        gestureHandler.postDelayed(task, holdDurationMs)
+    }
+
+    private fun cancelHoldToShape() {
+        holdToShapeTask?.let { gestureHandler.removeCallbacks(it) }
+        holdToShapeTask = null
+    }
+
+    private fun resetMultiTap() {
+        multiTapStartTime = 0L
+        multiTapMaxPointers = 0
+        multiTapMoved = false
+    }
+
+    private fun clearEyedropper() {
+        eyedropperPointerId = -1
+        eyedropperColor = null
+    }
+
+    private fun handleEyedropperTouch(event: MotionEvent) {
+        when (event.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                eyedropperPointerId = event.getPointerId(event.actionIndex)
+                updateEyedropperSample(event.getX(event.actionIndex), event.getY(event.actionIndex))
+            }
+            MotionEvent.ACTION_MOVE -> {
+                val idx = event.findPointerIndex(eyedropperPointerId)
+                if (idx >= 0) updateEyedropperSample(event.getX(idx), event.getY(idx))
+            }
+            MotionEvent.ACTION_UP -> {
+                val idx = event.findPointerIndex(eyedropperPointerId)
+                if (idx >= 0) updateEyedropperSample(event.getX(idx), event.getY(idx))
+                val picked = eyedropperColor
+                clearEyedropper()
+                invalidate()
+                if (picked != null) {
+                    performHapticFeedback(if (Build.VERSION.SDK_INT >= 30) HapticFeedbackConstants.CONFIRM else HapticFeedbackConstants.VIRTUAL_KEY)
+                    onColorPicked?.invoke(picked)
+                }
+            }
+            MotionEvent.ACTION_CANCEL -> {
+                clearEyedropper()
+                invalidate()
+            }
+        }
+    }
+
+    private fun updateEyedropperSample(screenX: Float, screenY: Float) {
+        if (!screenX.isFinite() || !screenY.isFinite()) return
+        eyedropperScreenX = screenX
+        eyedropperScreenY = screenY
+        val bmp = sampleBitmap ?: Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888).also {
+            sampleBitmap = it
+            sampleCanvas = Canvas(it)
+        }
+        val sc = sampleCanvas ?: Canvas(bmp).also { sampleCanvas = it }
+        val page = document ?: return
+        bmp.eraseColor(page.backgroundColor)
+        val saved = sc.save()
+        sc.translate(-screenX, -screenY)
+        if (continuous) {
+            val slot = inputPageAt(screenX, screenY)
+            val loaded = slot?.let { if (it.id == page.id) page else windowDocuments[it.id] }
+            if (slot != null && loaded != null) {
+                sc.translate(offsetX, offsetY + slot.top * scale)
+                sc.scale(scale * slot.localScale, scale * slot.localScale)
+                val targetAssets = windowAssets[slot.id] ?: if (slot.id == page.id) assets else emptyMap()
+                PageRenderer.draw(sc, loaded, targetAssets)
+            }
+        } else {
+            sc.translate(offsetX, offsetY)
+            sc.scale(scale, scale)
+            PageRenderer.draw(sc, page, assets)
+        }
+        sc.restoreToCount(saved)
+        eyedropperColor = bmp.getPixel(0, 0) or 0xFF000000.toInt()
+        invalidate()
+    }
+
     private fun resetEdgePull() {
         edgePull.reset()
         publishEdgeProgress()
@@ -857,6 +1136,9 @@ class NotebookCanvas(context: Context) : View(context) {
     private fun publishEdgeProgress() {
         val progress = edgePull.progress
         if (progress == publishedEdgeProgress) return
+        if (progress?.armed == true && publishedEdgeProgress?.armed != true) {
+            performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+        }
         publishedEdgeProgress = progress
         onPageEdgeProgress?.invoke(progress)
     }
@@ -1006,12 +1288,28 @@ class NotebookCanvas(context: Context) : View(context) {
         commit(page.copy(elements = elements, revision = page.revision + 1))
     }
 
+    private fun snapZoomToBounds() {
+        val clamped = zoom.coerceIn(1f, 6f)
+        if (clamped == zoom) return
+        val logicalX = (lastFocusX - offsetX) / scale
+        val logicalY = (lastFocusY - offsetY) / scale
+        zoom = clamped
+        offsetX = lastFocusX - logicalX * scale
+        offsetY = lastFocusY - logicalY * scale
+        constrainViewport()
+        onZoomChanged?.invoke(zoom)
+        invalidate()
+    }
+
     private fun cancelGesture() {
         stopFling()
         velocity?.recycle()
         velocity = null
         cancelContextLongPress()
+        cancelHoldToShape()
         resetEdgePull()
+        resetMultiTap()
+        snapZoomToBounds()
         gestureSequence++
         pointerId = -1
         stylusActive = false
@@ -1025,6 +1323,9 @@ class NotebookCanvas(context: Context) : View(context) {
     }
 
     private fun clearSegment() {
+        cancelHoldToShape()
+        heldShapeActive = false
+        eraserCursorVisible = false
         mode = Mode.NONE
         points.clear()
         previewStroke = null
@@ -1110,11 +1411,14 @@ class NotebookCanvas(context: Context) : View(context) {
 
     override fun onDetachedFromWindow() {
         cancelGesture()
+        clearEyedropper()
+        sampleBitmap?.recycle()
+        sampleBitmap = null
+        sampleCanvas = null
         stopFling()
         frameCache.clear()
         liveStrokeRaster.clear()
-        viewportNotification?.let(gestureHandler::removeCallbacks)
-        viewportNotification = null
+        gestureHandler.removeCallbacks(viewportRunnable)
         super.onDetachedFromWindow()
     }
 }

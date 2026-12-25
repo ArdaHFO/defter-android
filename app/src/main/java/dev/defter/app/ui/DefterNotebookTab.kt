@@ -1,6 +1,5 @@
 package dev.defter.app.ui
 
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
@@ -9,7 +8,6 @@ import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -25,10 +23,7 @@ import dev.defter.app.localization.tr
 /** Selection and closing have separate, nonoverlapping touch targets and accessible names. */
 @Composable
 internal fun DefterNotebookTab(title: String, isSelected: Boolean, enabled: Boolean, onSelect: () -> Unit, onClose: () -> Unit, maxTitleWidth: Dp = 200.dp) {
-    val fill by animateColorAsState(
-        if (isSelected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface,
-        defterTween(), label = "Notebook tab selection"
-    )
+    val fill = if (isSelected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface
     Surface(
         color = fill, shape = DefterDesign.ControlShape,
         border = BorderStroke(1.dp, if (isSelected) MaterialTheme.colorScheme.primary.copy(alpha = .32f) else MaterialTheme.colorScheme.outlineVariant)

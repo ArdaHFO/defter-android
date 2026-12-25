@@ -5,13 +5,12 @@ import dev.defter.app.localization.tr
 import android.graphics.Bitmap
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
-import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.*
@@ -29,20 +28,28 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.zIndex
 import dev.defter.app.DefterViewModel
+import dev.defter.app.localization.AppLanguage
 import dev.defter.app.model.*
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import java.text.NumberFormat
 import java.util.Locale
 
 @Composable
@@ -56,6 +63,13 @@ fun EraserSettingsDialog(config: DrawingConfig, onChange: (DrawingConfig) -> Uni
             DialogChoiceGroup(tr("Silinecek içerik")) {
                 listOf(EraserFilter.ALL to tr("Tüm çizimler"), EraserFilter.PEN to tr("Yalnız kalem"), EraserFilter.HIGHLIGHTER to tr("Yalnız fosforlu"), EraserFilter.SHAPES to tr("Yalnız şekiller")).forEach { (filter, label) ->
                     DialogChoice(label, config.eraserFilter == filter) { onChange(config.copy(eraserFilter = filter)) }
+                }
+            }
+            Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surface,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)) {
+                Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(horizontal = 12.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(tr("Sildikten sonra önceki araca dön"), Modifier.weight(1f).padding(end = 8.dp), style = MaterialTheme.typography.titleSmall)
+                    Switch(checked = config.eraserAutoReturn, onCheckedChange = { onChange(config.copy(eraserAutoReturn = it)) }, modifier = Modifier.semantics { contentDescription = tr("Sildikten sonra önceki araca dön") })
                 }
             }
             Text(tr("Resim ve metinler silgiden etkilenmez. Bunları seçim aracıyla silebilirsin."), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -80,6 +94,13 @@ fun GeometrySettingsDialog(config: DrawingConfig, onChange: (DrawingConfig) -> U
                     DialogChoice("${angle.toInt()}°", config.snapAngleDegrees == angle) { onChange(config.copy(snapAngleDegrees = angle)) }
                 }
             }
+            Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surface,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)) {
+                Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(horizontal = 12.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(tr("Çiz ve beklet ile şekil oluştur"), Modifier.weight(1f).padding(end = 8.dp), style = MaterialTheme.typography.titleSmall)
+                    Switch(checked = config.holdToShape, onCheckedChange = { onChange(config.copy(holdToShape = it)) }, modifier = Modifier.semantics { contentDescription = tr("Çiz ve beklet ile şekil oluştur") })
+                }
+            }
             Text(tr("Kalemle serbest yazıyı değiştirmez."), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }, confirmButton = { TextButton(onClick = onDismiss) { Text(tr("Tamam")) } })
@@ -100,7 +121,7 @@ private fun DialogChoiceGroup(title: String, content: @Composable ColumnScope.()
 private fun DialogChoice(label: String, selected: Boolean, onClick: () -> Unit) {
     val choiceColor by animateColorAsState(
         targetValue = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface,
-        animationSpec = tween(180), label = "Setting selection"
+        animationSpec = defterTween(180), label = "Setting selection"
     )
     Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(RoundedCornerShape(12.dp)).background(choiceColor)
         .selectable(selected = selected, role = Role.RadioButton, onClick = onClick).padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -133,7 +154,12 @@ fun ImageCropDialog(image: ImageElement, onApply: (Float, Float, Float, Float) -
 
 @Composable
 private fun CropSlider(label: String, value: Float, onChange: (Float) -> Unit) {
-    Text("$label · %${(value * 100).toInt()}", style = MaterialTheme.typography.labelLarge)
+    val percent = remember(value, AppLanguage.selectedTag) {
+        NumberFormat.getPercentInstance(Locale.forLanguageTag(AppLanguage.selectedTag)).apply {
+            maximumFractionDigits = 0
+        }.format(value)
+    }
+    Text("$label · $percent", style = MaterialTheme.typography.labelLarge.tabular())
     Slider(value = value, onValueChange = onChange, valueRange = 0f..1f, modifier = Modifier.semantics { contentDescription = tr("%1\$s kırpma sınırı", label) })
 }
 
@@ -146,7 +172,7 @@ fun EditTextDialog(element: TextElement, onApply: (String, Float, Int) -> Unit, 
     AlertDialog(onDismissRequest = onDismiss, title = { Text(tr("Metni düzenle")) }, text = {
         Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             OutlinedTextField(value = text, onValueChange = { text = it.take(10_000) }, label = { Text(tr("Metin")) }, minLines = 3, maxLines = 8, modifier = Modifier.fillMaxWidth())
-            Text(tr("Yazı boyutu · %1\$s", size.toInt()))
+            Text(tr("Yazı boyutu · %1\$s", size.toInt()), style = LocalTextStyle.current.tabular())
             Slider(value = size.coerceIn(8f, 200f), onValueChange = { size = it }, valueRange = 8f..200f, modifier = Modifier.semantics { contentDescription = tr("Metin boyutu") })
             OutlinedTextField(value = hex, onValueChange = { value -> hex = value.removePrefix("#").filter { it.isDigit() || it.lowercaseChar() in 'a'..'f' }.take(6) }, label = { Text(tr("Renk kodu")) }, prefix = { Text("#") }, singleLine = true, isError = !validColor, modifier = Modifier.fillMaxWidth())
         }
@@ -162,20 +188,33 @@ fun PageManagerDialog(model: DefterViewModel, embedded: Boolean = false, onDismi
     var order by remember(book.id) { mutableStateOf(persistedOrder) }
     var dragging by remember { mutableStateOf<String?>(null) }
     var dragPosition by remember { mutableStateOf(Offset.Zero) }
+    var dragGrabOffset by remember { mutableStateOf(Offset.Zero) }
+    var autoScrollSpeed by remember { mutableFloatStateOf(0f) }
     var deleteId by rememberSaveable { mutableStateOf<String?>(null) }
     var transferId by rememberSaveable { mutableStateOf<String?>(null) }
     var transferCopy by rememberSaveable { mutableStateOf(false) }
     var showDeleted by rememberSaveable { mutableStateOf(false) }
     NoticeBlocker(!embedded || deleteId != null || transferId != null)
     val grid = rememberLazyGridState()
-    val scope = rememberCoroutineScope()
-    var scrollJob by remember { mutableStateOf<Job?>(null) }
+    val haptics = LocalHapticFeedback.current
     LaunchedEffect(book.id, persistedOrder) {
         // A repository update while dragging invalidates the old ordering transaction.
         dragging = null
+        autoScrollSpeed = 0f
         order = persistedOrder
     }
-    fun cancelDrag() { dragging = null; order = persistedOrder; scrollJob?.cancel() }
+    LaunchedEffect(dragging, autoScrollSpeed) {
+        if (dragging == null || autoScrollSpeed == 0f) return@LaunchedEffect
+        var lastNanos = 0L
+        while (true) {
+            withFrameNanos { nanos ->
+                val dt = if (lastNanos == 0L) 0f else ((nanos - lastNanos) / 1_000_000_000f).coerceAtMost(0.05f)
+                lastNanos = nanos
+                if (dt > 0f) grid.dispatchRawDelta(autoScrollSpeed * dt)
+            }
+        }
+    }
+    fun cancelDrag() { dragging = null; autoScrollSpeed = 0f; order = persistedOrder }
     BackHandler(enabled = embedded) { cancelDrag(); onDismiss() }
     val content: @Composable () -> Unit = {
             Column(if (embedded) Modifier.fillMaxSize() else Modifier, verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -189,8 +228,8 @@ fun PageManagerDialog(model: DefterViewModel, embedded: Boolean = false, onDismi
                 if (displayed.isEmpty()) {
                     Surface(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surface) {
                         Column(Modifier.padding(28.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Icon(Icons.Outlined.DeleteOutline, null, Modifier.size(32.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                            Text(tr("Silinen sayfa yok."), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Icon(if (showDeleted) Icons.Outlined.DeleteOutline else Icons.Outlined.Description, null, Modifier.size(32.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(if (showDeleted) tr("Silinen sayfa yok.") else tr("Sayfa bulunamadı."), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
                 } else LazyVerticalGrid(
@@ -201,22 +240,30 @@ fun PageManagerDialog(model: DefterViewModel, embedded: Boolean = false, onDismi
                     itemsIndexed(displayed, key = { _, id -> id }) { index, id ->
                         var menu by remember(id) { mutableStateOf(false) }
                         val current = model.page?.id == id
-                        val emphasized = current || dragging == id
-                        val cardOutline by animateColorAsState(
-                            targetValue = if (emphasized) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
-                            animationSpec = tween(180), label = "Page selection outline"
+                        val isDragging = dragging == id
+                        val emphasized = current || isDragging
+                        val targetOutline = if (emphasized) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant
+                        val targetColor = if (emphasized) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface
+                        val animatedOutline by animateColorAsState(
+                            targetValue = targetOutline,
+                            animationSpec = defterTween(180), label = "Page selection outline"
                         )
-                        val cardColor by animateColorAsState(
-                            targetValue = if (emphasized) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface,
-                            animationSpec = tween(180), label = "Page selection surface"
+                        val animatedColor by animateColorAsState(
+                            targetValue = targetColor,
+                            animationSpec = defterTween(180), label = "Page selection surface"
                         )
+                        val cardOutline = if (dragging != null) targetOutline else animatedOutline
+                        val cardColor = if (dragging != null) targetColor else animatedColor
                         val dragModifier = if (showDeleted) Modifier else Modifier.pointerInput(id, book.id, model.busy) {
                             detectDragGesturesAfterLongPress(
                                 onDragStart = { local ->
                                     if (!model.busy) {
                                         grid.layoutInfo.visibleItemsInfo.firstOrNull { it.key == id }?.let { item ->
                                             dragging = id
+                                            dragGrabOffset = local
                                             dragPosition = Offset(item.offset.x.toFloat(), item.offset.y.toFloat()) + local
+                                            autoScrollSpeed = 0f
+                                            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
                                         }
                                     }
                                 },
@@ -233,28 +280,48 @@ fun PageManagerDialog(model: DefterViewModel, embedded: Boolean = false, onDismi
                                             val next = order.toMutableList()
                                             val oldIndex = next.indexOf(active)
                                             val newIndex = next.indexOf(target)
-                                            if (oldIndex >= 0 && newIndex >= 0) { next.removeAt(oldIndex); next.add(newIndex, active); order = next }
+                                            if (oldIndex >= 0 && newIndex >= 0) {
+                                                next.removeAt(oldIndex)
+                                                next.add(newIndex, active)
+                                                order = next
+                                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                            }
                                         }
                                         val info = grid.layoutInfo
-                                        val scroll = when {
-                                            dragPosition.y < info.viewportStartOffset + 60f -> -24f
-                                            dragPosition.y > info.viewportEndOffset - 60f -> 24f
+                                        autoScrollSpeed = when {
+                                            dragPosition.y < info.viewportStartOffset + 60f -> -900f
+                                            dragPosition.y > info.viewportEndOffset - 60f -> 900f
                                             else -> 0f
                                         }
-                                        if (scroll != 0f) { scrollJob?.cancel(); scrollJob = scope.launch { grid.scrollBy(scroll) } }
                                     }
                                 },
                                 onDragCancel = { cancelDrag() },
                                 onDragEnd = {
                                     val changed = dragging != null && order != persistedOrder
                                     dragging = null
-                                    scrollJob?.cancel()
+                                    autoScrollSpeed = 0f
                                     if (changed && !model.busy && order.toSet() == model.notebook?.pageIds?.toSet()) model.reorderPages(order)
                                 }
                             )
                         }
                         Surface(
-                            modifier = Modifier.testTag("page-card-$id").then(dragModifier),
+                            modifier = Modifier
+                                .testTag("page-card-$id")
+                                .then(if (isDragging) Modifier else Modifier.animateItem())
+                                .zIndex(if (isDragging) 1f else 0f)
+                                .graphicsLayer {
+                                    if (isDragging) {
+                                        val itemInfo = grid.layoutInfo.visibleItemsInfo.firstOrNull { it.key == id }
+                                        if (itemInfo != null) {
+                                            translationX = dragPosition.x - dragGrabOffset.x - itemInfo.offset.x
+                                            translationY = dragPosition.y - dragGrabOffset.y - itemInfo.offset.y
+                                        }
+                                        scaleX = 1.04f
+                                        scaleY = 1.04f
+                                        shadowElevation = 12.dp.toPx()
+                                    }
+                                }
+                                .then(dragModifier),
                             border = BorderStroke(if (emphasized) 2.dp else 1.dp, cardOutline),
                             shape = RoundedCornerShape(16.dp), color = cardColor
                         ) {
@@ -318,7 +385,7 @@ fun PageManagerDialog(model: DefterViewModel, embedded: Boolean = false, onDismi
             Column(Modifier.heightIn(max = 350.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 if (destinations.isEmpty()) Text(tr("Önce başka bir defter oluştur."))
                 destinations.forEach { target ->
-                    OutlinedButton(onClick = { model.transferPage(pageId, target.id, transferCopy); transferId = null }, enabled = !model.busy, modifier = Modifier.fillMaxWidth()) { Text(target.title) }
+                    OutlinedButton(onClick = { model.transferPage(pageId, target.id, transferCopy); transferId = null }, enabled = !model.busy, modifier = Modifier.fillMaxWidth()) { Text(target.title, maxLines = 2, overflow = TextOverflow.Ellipsis) }
                 }
             }
         }, confirmButton = { TextButton(onClick = { transferId = null }) { Text(tr("Vazgeç")) } })
@@ -327,18 +394,40 @@ fun PageManagerDialog(model: DefterViewModel, embedded: Boolean = false, onDismi
 
 @Composable
 private fun PageThumbnail(model: DefterViewModel, id: String, updatedAt: Long) {
-    val result by produceState<Pair<Bitmap?, Boolean>>(null to false, id, updatedAt) {
-        value = null to false
-        try { value = model.pageThumbnail(id) to false }
-        catch (e: CancellationException) { throw e }
-        catch (_: Exception) { value = null to true }
+    var bitmap by remember(id) { mutableStateOf<Bitmap?>(null) }
+    var failed by remember(id) { mutableStateOf(false) }
+    var showSpinner by remember(id) { mutableStateOf(false) }
+    LaunchedEffect(id, updatedAt) {
+        failed = false
+        val spinnerJob = launch {
+            delay(120)
+            if (bitmap == null) showSpinner = true
+        }
+        try {
+            val loaded = model.pageThumbnail(id)
+            spinnerJob.cancel()
+            bitmap = loaded
+            showSpinner = false
+            failed = false
+        } catch (e: CancellationException) {
+            spinnerJob.cancel()
+            throw e
+        } catch (_: Exception) {
+            spinnerJob.cancel()
+            showSpinner = false
+            if (bitmap == null) failed = true
+        }
     }
+    val activeBitmap = bitmap?.takeUnless { it.isRecycled }
+    val imageAlpha by animateFloatAsState(
+        targetValue = if (activeBitmap != null) 1f else 0f,
+        animationSpec = defterTween(160), label = "pageThumbnailAlpha"
+    )
     // Bitmaps leave composition with their painter and are reclaimed by Android together.
     // Calling recycle() while a previous frame still references a painter is unsafe.
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-        val bitmap = result.first
-        if (bitmap != null && !bitmap.isRecycled) Image(bitmap.asImageBitmap(), contentDescription = tr("Sayfa önizlemesi"), contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize())
-        else if (result.second) Text(tr("Önizleme açılamadı"), style = MaterialTheme.typography.bodySmall)
-        else CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp)
+        if (activeBitmap != null) Image(activeBitmap.asImageBitmap(), contentDescription = tr("Sayfa önizlemesi"), contentScale = ContentScale.Fit, alpha = imageAlpha, modifier = Modifier.fillMaxSize())
+        else if (failed) Text(tr("Önizleme açılamadı"), modifier = Modifier.padding(8.dp), style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center)
+        else if (showSpinner) CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp)
     }
 }

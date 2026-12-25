@@ -117,5 +117,8 @@ data class DrawingConfig(
     val eraserMode: EraserMode = EraserMode.STROKE,
     val eraserFilter: EraserFilter = EraserFilter.ALL,
     val shapeSnap: Boolean = false,
-    val snapAngleDegrees: Float = 15f
+    val snapAngleDegrees: Float = 15f,
+    val eraserAutoReturn: Boolean = false,
+    val holdToShape: Boolean = true,
+    val straightHighlighter: Boolean = false
 )
